@@ -73,9 +73,18 @@ class TestIdDateRules:
     def test_expiry_not_after_dob(self):
         assert fired({"ID.04": date(1989, 1, 1), "PN.07": date(1990, 5, 15)}) == {"ID04_NOT_AFTER_DOB"}
 
-    def test_expiry_after_header_blanket_bound(self):
-        # Section 6 blanket bound, kept verbatim — flags future expiries.
-        assert fired({"ID.04": date(2027, 1, 1), "HEADER.DATE": HEADER}) == {"ID04_AFTER_HEADER"}
+    def test_future_expiration_date_passes(self):
+        # ID.04 is exempt from the global "<= header date" ceiling: a live
+        # document expiring after the reporting date must NOT be rejected.
+        assert fired({"ID.04": date(2032, 1, 1), "HEADER.DATE": HEADER}) == set()
+
+    def test_future_expiration_date_passes_with_full_context(self):
+        assert fired({
+            "HEADER.DATE": HEADER,
+            "PN.07": date(1990, 5, 15),
+            "ID.03": date(2015, 3, 1),
+            "ID.04": date(2032, 1, 1),  # well after the header date
+        }) == set()
 
 
 class TestAccountDateRules:
@@ -126,7 +135,7 @@ class TestHistoryDateRules:
 
 class TestRuleTableShape:
     def test_rules_are_data_not_code(self):
-        assert len(cf.DATE_RULES) == 25
+        assert len(cf.DATE_RULES) == 24
         assert all(rule.op in cf._OPS for rule in cf.DATE_RULES)
 
     def test_missing_dates_skip_rules(self):

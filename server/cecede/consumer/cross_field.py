@@ -20,10 +20,11 @@ once, anchored on the field that gets dropped/blamed):
 * The Section 6 blanket bound ("all dates <= min(header date, today)") is
   covered per-field by the ``<= HEADER.DATE`` rows; the "<= today" half is
   implied because the header date itself is validated to be yesterday at the
-  latest. The only field whose header bound comes *solely* from the blanket
-  rule is ID.04 (expiration date) — kept verbatim even though it flags
-  documents that expire in the future; FIELD severity, so only the field
-  drops. Confirm with a bureau before relaxing.
+  latest. ID.04 (expiration date) is explicitly EXEMPT from that ceiling: an
+  identity document expiring after the reporting date is the normal, valid
+  case, so ID.04 is validated only against its own Section 6 row ("> DOB",
+  "> Issue Date" — the latter anchored on ID.03) and never against
+  HEADER.DATE.
 
 Date keys are ``"<SEGMENT>.<tag>"`` (e.g. ``"TL.08"``) plus ``"HEADER.DATE"``.
 Repeatable segments (ID, TH) are validated one instance at a time — the
@@ -103,11 +104,10 @@ DATE_RULES: tuple[DateRule, ...] = (
              "An ID's issue date must be after the date of birth."),
     DateRule("ID.03", "lt", "ID.04", FIELD, "ID03_NOT_BEFORE_EXPIRY",
              "An ID's issue date must be before its expiration date."),
-    # --- ID.04 expiration date
+    # --- ID.04 expiration date (exempt from the header-date ceiling; a
+    #     future expiry is the normal case for a live identity document)
     DateRule("ID.04", "gt", "PN.07", FIELD, "ID04_NOT_AFTER_DOB",
              "An ID's expiration date must be after the date of birth."),
-    DateRule("ID.04", "le", "HEADER.DATE", FIELD, "ID04_AFTER_HEADER",
-             "An ID's expiration date cannot be after the reporting date."),
     # --- TL.08 date opened/disbursed
     DateRule("TL.08", "le", "HEADER.DATE", RECORD, "TL08_AFTER_HEADER",
              "The account's opening date cannot be after the reporting date."),
