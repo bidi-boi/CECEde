@@ -514,9 +514,13 @@ def validate_pin_code(pin: str | None, state_code: str | None, required_context:
             _issue(severity, "PA", "07", "PA07_PIN_ENDS_000", f"PIN code '{digits}' may not end in 000.")
         ])
     if state_code == APO_STATE_CODE:
-        # The APO rule ("any value in 900000-999999") is broader than Appendix
-        # C's 90-90 first-two-digit row for state 99; the explicit APO rule in
-        # the PIN field's own comments wins, so no Appendix C cross-check here.
+        # DECISION: two spec rules conflict for APO addresses. The PIN field's
+        # own rule (spec 3.6 tag 07) says an unknown APO PIN may be "any value
+        # in 900000-999999", while Appendix C's row for state 99 allows only
+        # the first-two-digit prefix 90-90. The field-level rule takes
+        # precedence: state 99 skips the Appendix C prefix cross-check
+        # entirely and validates only the 900000-999999 range, so prefixes
+        # 91-99 are accepted. Revisit only if a bureau rejects such PINs.
         if not ("900000" <= digits <= "999999"):
             return FieldResult(None, [
                 _issue(severity, "PA", "07", "PA07_APO_PIN_RANGE", "APO addresses must use a PIN between 900000 and 999999.")

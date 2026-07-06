@@ -271,6 +271,17 @@ class TestAddress:
         result = v.validate_pin_code("400001", "99", required_context=True)
         assert codes(result.issues) == ["PA07_APO_PIN_RANGE"]
 
+    def test_apo_pin_field_rule_overrides_appendix_c_prefix(self):
+        # Appendix C's state-99 row allows only the prefix 90, but the PIN
+        # field's own APO rule allows any value in 900000-999999; the field
+        # rule wins, so PINs with prefixes 91-99 (which would fail the
+        # Appendix C check) must pass for state 99.
+        lo, hi = v.rd.pincode_ranges()["99"]
+        for pin in ("910001", "950001", "999999"):
+            assert not (lo <= int(pin[:2]) <= hi)  # would fail Appendix C
+            result = v.validate_pin_code(pin, "99", required_context=True)
+            assert result.ok and result.value == pin
+
     def test_category_defaults_to_04(self):
         assert v.validate_address_category(None).value == "04"
         assert v.validate_address_category("77").value == "04"
