@@ -6,3 +6,6 @@ polars
 pandas
 pytest
 httpx
+pyyaml
+openpyxl
+fastexcel
