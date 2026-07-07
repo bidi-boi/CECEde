@@ -1,11 +1,14 @@
-"""Sprint 2: the assembled pipeline, end-to-end over the real sample.
+"""Sprints 2-3: the assembled pipeline, end-to-end over the real sample.
 
 The fixture's complete issue inventory is pinned exactly. Of the three
-structural defects pinned at decode level in TestSampleDirt, only CR line
-6's field shift is visible to the pipeline today (its account status lands
-in the status-date slot and fails the date rule); the GS extra-delimiter
-and RS dropped-fields defects surface once the state catalogue (8.6 stub)
-and requirement enforcement are built.
+structural defects pinned at decode level in TestSampleDirt, two are now
+visible to the pipeline: CR line 6's field shift (its account status lands
+in the status-date slot and fails the date rule) and, since Sprint 3's RS
+type branch, the RS dropped-fields defect (the GOPI line stops after its
+mobile number, so its decoded State/UT and Pin Code are blank — required
+for a resident individual). The GS extra-delimiter defect still hides: it
+only mis-aligns the When-Available address block, so it surfaces once the
+state catalogue (8.6 stub) is built and reads 'THRISSUR' in the state slot.
 """
 
 from collections import Counter
@@ -34,6 +37,11 @@ class TestFixtureEndToEnd:
             "CR27_DATE_LENGTH": 2,
             # the two BS placeholder PANs
             "BS08_PAN_MALFORMED": 2,
+            # Sprint 3's type branch catching the RS dropped-fields defect:
+            # the GOPI line's decoded State/UT and Pin Code are blank while
+            # Related Type is 2 (resident individual)
+            "RS31_REQUIRED_FOR_TYPE": 1,
+            "RS32_REQUIRED_FOR_TYPE": 1,
         }
 
     def test_envelope_is_clean(self):
@@ -41,17 +49,24 @@ class TestFixtureEndToEnd:
         issues = pipeline.validate_file(FIXTURE.read_bytes())
         assert [i for i in issues if i.segment in ("FILE", "TS")] == []
 
-    def test_no_catalogue_or_cluster_findings(self):
-        # Every confirmed catalogue value in the sample is valid, and both
-        # facilities are annexure/cluster-clean.
+    def test_no_catalogue_or_gate_cluster_findings(self):
+        # Every confirmed catalogue value in the sample is valid, both
+        # facilities are annexure/gate-clean, and every individual RS/GS
+        # party carries a PAN, so neither six-way ID cluster fires — the
+        # type branch's two findings are the only cluster output.
         issues = pipeline.validate_file(FIXTURE.read_bytes())
         assert [i for i in issues if i.code.endswith("_INVALID_CODE")] == []
         assert [i for i in issues if "ANNEXURE" in i.code or "_WITH_" in i.code] == []
+        assert [i for i in issues if i.code.endswith("_ID_REQUIRED")] == []
 
     def test_severities(self):
         issues = pipeline.validate_file(FIXTURE.read_bytes())
         for issue in issues:
-            expected = Severity.FIELD if "PAN" in issue.code else Severity.RECORD
+            expected = (
+                Severity.FIELD
+                if "PAN" in issue.code or "REQUIRED_FOR_TYPE" in issue.code
+                else Severity.RECORD
+            )
             assert issue.severity is expected
 
 

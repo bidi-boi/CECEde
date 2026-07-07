@@ -9,13 +9,14 @@ Composes what Phase 2 has built so far, in pre-flight -> per-segment order:
 3. per-segment field rules: the DDMMYYYY date rule over every Date-typed
    field, the five confirmed catalogues, PAN format;
 4. clusters: wilful default, suit filed, Annexure B, Annexure D (the
-   borrower's Legal Constitution carried across to its RS sub-segments).
+   borrower's Legal Constitution carried across to its RS sub-segments),
+   the RS/GS Entity-vs-Individual requirement branch and the six-way ID
+   mutual-requirement clusters.
 
 Validators for unread catalogues are NotImplementedError stubs and are
 deliberately NOT wired here: for those fields, no finding means "not
-checked yet", never "valid". Also still deferred: requirement/
-conditionality enforcement (RS/GS branching, the six-way ID cluster),
-the DQI scorer and the CLI harness.
+checked yet", never "valid". Also still deferred: unconditional
+missing-Required enforcement, the DQI scorer and the CLI harness.
 """
 
 from __future__ import annotations
@@ -61,6 +62,8 @@ def validate_file(data: bytes | str) -> list[Issue]:
             issues += clusters.validate_annexure_d(
                 legal_constitution, values["relationship"]
             )
+            issues += clusters.validate_rs_type_branch(values)
+            issues += clusters.validate_rs_id_cluster(values)
         elif identifier == "GS":
             issues += v.validate_business_category(
                 values["business_category"], "GS", GS_SPEC.field_number("business_category")
@@ -69,6 +72,8 @@ def validate_file(data: bytes | str) -> list[Issue]:
                 values["business_industry_type"], "GS", GS_SPEC.field_number("business_industry_type")
             )
             issues += v.validate_pan(values["pan"], "GS", GS_SPEC.field_number("pan"))
+            issues += clusters.validate_gs_type_branch(values)
+            issues += clusters.validate_gs_id_cluster(values)
         elif identifier == "CR":
             issues += clusters.validate_wilful_default_cluster(values)
             issues += clusters.validate_suit_filed_cluster(values)
