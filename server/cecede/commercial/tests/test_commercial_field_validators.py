@@ -1,22 +1,16 @@
-"""Phase 2 step 3: confirmed-catalogue validators + the date-format rule.
+"""Unit tests for the commercial field-level validators.
 
-Includes the brief's REQUIRED regression test (Section 8): every date-shaped
-CR/SS field in the real sample is 9 characters against the spec's 8, and the
-validator must reject each with a specific length-mismatch message — no
-silent truncation, no crash, and no editing the fixture to make it pass.
+Pure value-in/issues-out tests. Everything observed in the real sample
+fixture — including its malformed dates and placeholder PANs — is pinned in
+test_commercial_segments.py's TestSampleDirt, exercised through these same
+generic rules.
 """
-
-from pathlib import Path
 
 import pytest
 
 from cecede.commercial import reference_data as rd
-from cecede.commercial import segments as seg
 from cecede.commercial import validators as v
-from cecede.core import delimited_codec as codec
 from cecede.core.severity import Severity
-
-FIXTURE = Path(__file__).resolve().parent / "fixtures" / "sample_submission.txt"
 
 
 class TestReferenceData:
@@ -71,6 +65,41 @@ class TestConfirmedCatalogueValidators:
         assert issues[0].code == "GS05_INVALID_CODE"
 
 
+class TestPanFormat:
+    def test_valid_pan_passes(self):
+        assert v.validate_pan("AADPH8049Q") == []
+
+    def test_company_holder_type_letters_pass(self):
+        # No consumer-style 4th-letter P/H restriction: commercial parties
+        # include companies (C), firms (F), trusts (T), ...
+        assert v.validate_pan("AAACX1234B") == []
+        assert v.validate_pan("AAFFX1234B") == []
+
+    def test_none_passes(self):
+        assert v.validate_pan(None) == []
+
+    @pytest.mark.parametrize(
+        "value",
+        [
+            "AABBCCDDEE",   # all letters, no digit block
+            "AAB8CCDDEE",   # digit inside the leading letter block
+            "AADPH8049",    # 9 chars
+            "AADPH80490Q",  # 11 chars
+            "aadph8049q",   # lowercase
+            "AADPH8O49Q",   # letter inside the digit block
+        ],
+    )
+    def test_malformed_pan_rejected(self, value):
+        issues = v.validate_pan(value)
+        assert len(issues) == 1
+        assert issues[0].code == "BS08_PAN_MALFORMED"
+        assert issues[0].severity is Severity.FIELD
+
+    def test_position_overrides_for_rs_and_gs(self):
+        assert v.validate_pan("BAD", segment="RS", field_number=14)[0].code == "RS14_PAN_MALFORMED"
+        assert v.validate_pan("BAD", segment="GS", field_number=13)[0].code == "GS13_PAN_MALFORMED"
+
+
 class TestDateFormat:
     def test_valid_date_passes(self):
         assert v.validate_date_format("28032026", "HD", 4) == []
@@ -98,87 +127,6 @@ class TestDateFormat:
     def test_impossible_calendar_date_rejected(self):
         issues = v.validate_date_format("31022026", "CR", 13)
         assert issues[0].code == "CR13_NOT_A_DATE"
-
-
-class TestSampleDateAnomalyRegression:
-    """The brief Section 8 required test, built over the untouched fixture."""
-
-    @staticmethod
-    def all_date_issues():
-        issues = []
-        for identifier, values in codec.decode_file(
-            FIXTURE.read_bytes(), seg.SEGMENT_SPECS
-        ):
-            spec = seg.SEGMENT_SPECS[identifier]
-            for issue in v.validate_segment_dates(spec, values):
-                issues.append((issue, values))
-        return issues
-
-    def test_every_brief_named_anomaly_is_rejected_for_length(self):
-        # Both facility dates on both CRs, the status date on the aligned
-        # CR, and both SS valuation dates — all 9 characters, all rejected
-        # with the length-specific code, never truncated or crashed on.
-        rejected = {
-            (i.segment, i.field_tag, vals[_field_name(i)])
-            for i, vals in self.all_date_issues()
-            if i.code.endswith("_DATE_LENGTH")
-        }
-        assert ("CR", "04", "010145443") in rejected
-        assert ("CR", "04", "010145378") in rejected
-        assert ("CR", "13", "010146170") in rejected
-        assert ("CR", "13", "010146839") in rejected
-        assert ("CR", "27", "010145731") in rejected
-        assert ("SS", "06", "010145422") in rejected
-        assert ("SS", "06", "010145361") in rejected
-
-    def test_rejections_are_record_severity_with_the_length_message(self):
-        for issue, values in self.all_date_issues():
-            assert issue.severity is Severity.RECORD
-            if issue.code.endswith("_DATE_LENGTH"):
-                value = values[_field_name(issue)]
-                assert f"{len(value)} characters" in issue.message
-
-    def test_the_complete_length_failure_set_is_pinned(self):
-        # Every date-length failure in the file, exactly. Besides the
-        # 9-char leading-'01' anomaly (which also affects the RS/GS dates
-        # of birth, not just the CR/SS fields the brief enumerates), CR
-        # line 6's pinned mid-line field drop lands the 2-char account
-        # status '01' in the status-DATE slot — misalignment fallout the
-        # validator is supposed to surface, not a new rule.
-        failures = {
-            (i.segment, i.field_tag, vals[_field_name(i)])
-            for i, vals in self.all_date_issues()
-            if i.code.endswith("_DATE_LENGTH")
-        }
-        assert failures == {
-            ("RS", "13", "010123446"),
-            ("RS", "13", "010117944"),
-            ("RS", "13", "010127539"),
-            ("RS", "13", "010129736"),
-            ("CR", "04", "010145443"),
-            ("CR", "13", "010146170"),
-            ("CR", "27", "01"),          # CR line 6 misalignment fallout
-            ("CR", "04", "010145378"),
-            ("CR", "13", "010146839"),
-            ("CR", "27", "010145731"),
-            ("GS", "12", "010123446"),
-            ("GS", "12", "010120500"),
-            ("GS", "12", "010127539"),
-            ("GS", "12", "010131197"),
-            ("GS", "12", "010118552"),
-            ("SS", "06", "010145422"),
-            ("SS", "06", "010145361"),
-        }
-
-    def test_header_dates_are_clean(self):
-        # HD's own dates in the same file are correctly 8 digits.
-        _, hd = codec.decode_file(FIXTURE.read_bytes(), seg.SEGMENT_SPECS)[0]
-        assert v.validate_segment_dates(seg.HD_SPEC, hd) == []
-
-
-def _field_name(issue):
-    spec = seg.SEGMENT_SPECS[issue.segment]
-    return spec.fields[int(issue.field_tag) - 1].name
 
 
 class TestUnreadCatalogueStubs:

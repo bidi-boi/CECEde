@@ -8,8 +8,8 @@ in its segment table (commercial fields have positions, not TLV tags).
 Scope, per the build instruction: only the catalogues confirmed verbatim in
 the brief are enforced — Legal Constitution (8.2), Business Category (8.3),
 Business/Industry Type (8.4), Location Type (8.5), Type of Relationship
-(8.7) — plus the format-level DDMMYYYY date rule (brief Section 3), which
-depends on no catalogue. Every validator whose catalogue has not been read
+(8.7) — plus two catalogue-free format rules: the DDMMYYYY date rule (brief
+Section 3) and PAN structure. Every validator whose catalogue has not been read
 directly against the source is an explicit ``NotImplementedError`` stub
 below: the schema slot exists, the codes do not — do NOT guess them
 (brief Section 10).
@@ -25,6 +25,7 @@ cluster work and does not live here.
 
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from typing import Mapping
 
@@ -53,10 +54,9 @@ def validate_date_format(
 ) -> list[Issue]:
     """Dates are exactly 8 digits forming a real DDMMYYYY calendar date.
 
-    The length check is separate and first: the real sample fixture carries
-    9-character date values, and the required regression test (brief
-    Section 8) demands a specific length-mismatch rejection — never a silent
-    truncation.
+    The length check runs separately and first so an over- or under-length
+    value gets a precise length-mismatch message rather than a generic
+    not-a-date one — and is never silently truncated to fit.
     """
     if value is None:
         return []
@@ -99,6 +99,33 @@ def validate_segment_dates(
                 validate_date_format(values.get(f.name), spec.identifier, number)
             )
     return issues
+
+
+# --------------------------------------------------------------------------
+# PAN format (BS.8, RS.14, GS.13)
+# --------------------------------------------------------------------------
+
+# The commercial source describes PAN only as "Permanent Account Number
+# issued by Income Tax Authority"; the structural format (5 letters, 4
+# digits, 1 letter) is the Income Tax Department's, shared with the consumer
+# package. Consumer's extra 4th-letter P/H rule is NOT ported: it is
+# specific to personal PANs, and commercial parties include companies,
+# firms and trusts whose PANs legitimately carry other holder-type letters.
+_PAN_RE = re.compile(r"^[A-Z]{5}[0-9]{4}[A-Z]$")
+
+
+def validate_pan(
+    value: str | None, segment: str = "BS", field_number: int = 8
+) -> list[Issue]:
+    """PAN structural format (BS.8; also RS.14 and GS.13 — pass positions)."""
+    if value is None or _PAN_RE.match(value):
+        return []
+    return [
+        _issue(
+            FIELD, segment, field_number, "PAN_MALFORMED",
+            f"'{value}' is not a valid PAN: 5 letters, 4 digits, then 1 letter.",
+        )
+    ]
 
 
 # --------------------------------------------------------------------------

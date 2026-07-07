@@ -6,8 +6,8 @@ Two kinds of tests:
   requirements, the flagged verbatim oddities), and
 * golden decodes of the sample fixture. Only the sample's schema-conformant
   lines are asserted semantically; the sample's own dirt (mid-line field
-  drops, extra delimiters) is pinned as observed reality, NOT resolved —
-  see TestSampleDirt.
+  drops, extra delimiters, malformed dates, placeholder PANs) is pinned as
+  observed reality in TestSampleDirt, NOT resolved.
 """
 
 from pathlib import Path
@@ -15,8 +15,10 @@ from pathlib import Path
 import pytest
 
 from cecede.commercial import segments as seg
+from cecede.commercial import validators as v
 from cecede.core import delimited_codec as codec
 from cecede.core.delimited_codec import FieldType, Requirement
+from cecede.core.severity import Severity
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "sample_submission.txt"
 
@@ -213,12 +215,15 @@ class TestGoldenSampleDecodes:
 
 
 class TestSampleDirt:
-    """The sample's own misalignments, pinned as observed — not resolved.
+    """Everything wrong with the real sample, pinned as observed — not resolved.
 
     Decoding is strictly positional; when a member drops fields mid-line or
     inserts an extra delimiter, downstream values land in the wrong slots and
-    it is the VALIDATORS' job to flag the fallout. These pins exist so that
-    nobody "fixes" the parser to paper over dirty data.
+    it is the VALIDATORS' job to flag the fallout. Likewise the sample's
+    malformed dates and placeholder PANs fail the same generic field rules
+    any other bad value would — nothing here is special-cased. These pins
+    exist so that nobody "fixes" the parser or the rules to paper over
+    dirty data, and so a change in what gets flagged fails loudly.
     """
 
     def test_credit_facility_one_dropped_the_bucket_block(self):
@@ -257,3 +262,79 @@ class TestSampleDirt:
         assert rs["ration_card_no"] == "IIIG NIVAS"  # address text in an ID slot
         assert rs["address_line1"] == "079"
         assert rs["address_line2"] == "9947783278"
+
+    # -- malformed field values, all caught by the generic field rules --
+
+    @staticmethod
+    def all_date_issues():
+        issues = []
+        for identifier, values in decoded_fixture():
+            spec = seg.SEGMENT_SPECS[identifier]
+            for issue in v.validate_segment_dates(spec, values):
+                issues.append((issue, values))
+        return issues
+
+    def test_the_complete_date_failure_set_is_pinned(self):
+        # Every date failure in the file, exactly. Most are the file-wide
+        # 9-char date values (both CR facility dates, the aligned CR's
+        # status date, both SS valuation dates, and every RS/GS date of
+        # birth); the odd one out is CR line 6's field shift landing the
+        # 2-char account status '01' in the status-DATE slot.
+        failures = {
+            (i.segment, i.field_tag, vals[_field_name(i)])
+            for i, vals in self.all_date_issues()
+            if i.code.endswith("_DATE_LENGTH")
+        }
+        assert failures == {
+            ("RS", "13", "010123446"),
+            ("RS", "13", "010117944"),
+            ("RS", "13", "010127539"),
+            ("RS", "13", "010129736"),
+            ("CR", "04", "010145443"),
+            ("CR", "13", "010146170"),
+            ("CR", "27", "01"),          # CR line 6 misalignment fallout
+            ("CR", "04", "010145378"),
+            ("CR", "13", "010146839"),
+            ("CR", "27", "010145731"),
+            ("GS", "12", "010123446"),
+            ("GS", "12", "010120500"),
+            ("GS", "12", "010127539"),
+            ("GS", "12", "010131197"),
+            ("GS", "12", "010118552"),
+            ("SS", "06", "010145422"),
+            ("SS", "06", "010145361"),
+        }
+
+    def test_date_rejections_are_record_severity_with_length_messages(self):
+        for issue, values in self.all_date_issues():
+            assert issue.severity is Severity.RECORD
+            if issue.code.endswith("_DATE_LENGTH"):
+                value = values[_field_name(issue)]
+                assert f"{len(value)} characters" in issue.message
+
+    def test_header_dates_are_clean(self):
+        _, hd = decoded_fixture()[0]
+        assert v.validate_segment_dates(seg.HD_SPEC, hd) == []
+
+    def test_placeholder_pans_fail_and_real_pans_pass(self):
+        # Sweep every PAN-designated field (BS.8, RS.14, GS.13): exactly the
+        # two BS placeholder values fail the format; the individual RS/GS
+        # PANs are structurally fine.
+        failing, passing = set(), set()
+        for identifier, values in decoded_fixture():
+            if identifier not in ("BS", "RS", "GS"):
+                continue
+            pan = values["pan"]
+            if pan is None:
+                continue
+            spec = seg.SEGMENT_SPECS[identifier]
+            issues = v.validate_pan(pan, identifier, spec.field_number("pan"))
+            (failing if issues else passing).add((identifier, pan))
+        assert failing == {("BS", "AABBCCDDEE"), ("BS", "AAB8CCDDEE")}
+        assert ("RS", "AADPH8049Q") in passing
+        assert ("GS", "BEDPS2732F") in passing
+
+
+def _field_name(issue):
+    spec = seg.SEGMENT_SPECS[issue.segment]
+    return spec.fields[int(issue.field_tag) - 1].name
