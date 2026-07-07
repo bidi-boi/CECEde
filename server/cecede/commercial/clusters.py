@@ -9,9 +9,8 @@ suit-filed cluster (field 37 gates 38-40 together), Annexure B's ARC rules
 and Annexure D's Legal Constitution x Relationship matrix — the latter two
 driven by rule tables in reference_data/, never hardcoded — and the RS/GS
 Entity-vs-Individual requirement branch (field 3 in both segments deciding
-which fields are required) and RS's six-way ID mutual requirement (fields
-14-19). Still deferred from Section 5: GS's six-way ID cluster (fields
-13-18).
+which fields are required) and the six-way ID mutual requirements (RS
+fields 14-19, GS fields 13-18). With those, Section 5 is fully built.
 
 Severities: as with the field validators, the commercial source states no
 failure action for these rules; everything reports at FIELD severity as the
@@ -312,3 +311,15 @@ def validate_rs_id_cluster(rs: Values) -> list[Issue]:
     """RS fields 14-19: at least one of the six ID types is required for an
     individual related party (Related Type 2 or 4)."""
     return _validate_id_cluster("RS", "Related Type", rs.get("related_type"), rs)
+
+
+def validate_gs_id_cluster(gs: Values) -> list[Issue]:
+    """GS fields 13-18: the same six ID types, the same shape as RS's
+    cluster, deliberately un-special-cased.
+
+    PROVISIONAL (brief 4.6): the source marks these fields "When Available"
+    rather than "Conditional" like RS's — a real distinction that may
+    warrant different severity or UX, deferred until this sprint's output
+    is reviewed. An unbuilt check is worse than a provisional one.
+    """
+    return _validate_id_cluster("GS", "Guarantor Type", gs.get("guarantor_type"), gs)

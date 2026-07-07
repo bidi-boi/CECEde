@@ -332,6 +332,38 @@ class TestRSIdCluster:
         assert cl.validate_rs_id_cluster({"related_type": related_type}) == []
 
 
+class TestGSIdCluster:
+    # Same shape as RS's cluster by design (brief 4.6, provisional): same
+    # severity, same code family, no special-casing.
+
+    @pytest.mark.parametrize("id_field", TestRSIdCluster.ID_FIELDS)
+    @pytest.mark.parametrize("guarantor_type", ["2", "4"])
+    def test_any_single_id_satisfies_the_cluster(self, guarantor_type, id_field):
+        gs = {"guarantor_type": guarantor_type, id_field: "SOME-ID-VALUE"}
+        assert cl.validate_gs_id_cluster(gs) == []
+
+    @pytest.mark.parametrize("guarantor_type", ["2", "4"])
+    def test_all_six_blank_yields_one_segment_scoped_finding(self, guarantor_type):
+        issues = cl.validate_gs_id_cluster({"guarantor_type": guarantor_type})
+        assert len(issues) == 1
+        assert issues[0].code == "GS_ID_REQUIRED"
+        assert issues[0].severity is Severity.FIELD
+        assert issues[0].field_tag is None
+
+    def test_mirrors_rs_cluster_exactly_except_the_segment(self):
+        (gs_issue,) = cl.validate_gs_id_cluster({"guarantor_type": "2"})
+        (rs_issue,) = cl.validate_rs_id_cluster({"related_type": "2"})
+        assert gs_issue.severity is rs_issue.severity
+        assert gs_issue.code.replace("GS", "RS", 1) == rs_issue.code
+        assert gs_issue.message.replace("Guarantor Type", "Related Type") == rs_issue.message
+
+    @pytest.mark.parametrize("guarantor_type", ["1", "3", None, "9"])
+    def test_entity_missing_and_invalid_types_are_not_the_clusters_finding(
+        self, guarantor_type
+    ):
+        assert cl.validate_gs_id_cluster({"guarantor_type": guarantor_type}) == []
+
+
 class TestClustersOverTheFixture:
     def test_sample_produces_no_cluster_issues(self):
         # Both facilities are status '01'/blank, wilful default '0'/blank,
