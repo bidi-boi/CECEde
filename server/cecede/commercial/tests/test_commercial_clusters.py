@@ -1,4 +1,4 @@
-"""Sprint 2: coordinated cluster validators + the annexure rule tables."""
+"""Sprints 2-3: coordinated cluster validators + the annexure rule tables."""
 
 from pathlib import Path
 
@@ -180,6 +180,121 @@ class TestAnnexureB:
         # rules; Annexure B numeric checks only judge values that parse.
         cr = dict(self.SOLD_TO_ARC_OK, current_balance=None)
         assert cl.validate_annexure_b(cr) == []
+
+
+class TestRSTypeBranch:
+    ENTITY_OK = {
+        "related_type": "1",
+        "business_entity_name": "New Hotel",
+        "business_category": "07",
+        "business_industry_type": "11",
+        "pan": "AAFFN1234Q",
+        "state_ut": "17",
+        "pin_code": "680101",
+    }
+    INDIVIDUAL_OK = {
+        "related_type": "2",
+        "full_name": "RAJU",
+        "gender": "01",
+        "date_of_birth": "01011980",
+        "state_ut": "17",
+        "pin_code": "680101",
+    }
+
+    def test_complete_entity_in_india_passes(self):
+        assert cl.validate_rs_type_branch(self.ENTITY_OK) == []
+
+    def test_complete_resident_individual_passes(self):
+        assert cl.validate_rs_type_branch(self.INDIVIDUAL_OK) == []
+
+    def test_bare_entity_in_india_reports_every_type_requirement(self):
+        issues = cl.validate_rs_type_branch({"related_type": "1"})
+        assert [i.code for i in issues] == [
+            "RS05_REQUIRED_FOR_TYPE",   # Business Entity Name
+            "RS06_REQUIRED_FOR_TYPE",   # Business Category
+            "RS07_REQUIRED_FOR_TYPE",   # Business/Industry Type
+            "RS14_REQUIRED_FOR_TYPE",   # PAN — field 14's Type=1 arm
+            "RS31_REQUIRED_FOR_TYPE",   # State/UT
+            "RS32_REQUIRED_FOR_TYPE",   # Pin Code
+        ]
+
+    def test_bare_resident_individual_reports_every_type_requirement(self):
+        issues = cl.validate_rs_type_branch({"related_type": "2"})
+        assert [i.code for i in issues] == [
+            "RS09_REQUIRED_FOR_TYPE",   # Full Name
+            "RS10_REQUIRED_FOR_TYPE",   # Gender
+            "RS13_REQUIRED_FOR_TYPE",   # Date of Birth
+            "RS31_REQUIRED_FOR_TYPE",   # State/UT
+            "RS32_REQUIRED_FOR_TYPE",   # Pin Code
+        ]
+
+    def test_entity_outside_india_needs_no_pan_state_or_pin(self):
+        rs = {
+            "related_type": "3",
+            "business_entity_name": "X GmbH",
+            "business_category": "07",
+            "business_industry_type": "11",
+        }
+        assert cl.validate_rs_type_branch(rs) == []
+
+    def test_nri_individual_needs_no_state_or_pin(self):
+        rs = {
+            "related_type": "4",
+            "full_name": "RAJU",
+            "gender": "01",
+            "date_of_birth": "01011980",
+        }
+        assert cl.validate_rs_type_branch(rs) == []
+
+    def test_missing_type_is_not_the_branchs_finding(self):
+        # A blank Required field belongs to general requirement enforcement;
+        # without a type there is nothing to branch on.
+        assert cl.validate_rs_type_branch({"related_type": None}) == []
+
+    def test_out_of_domain_type_flagged_without_branching(self):
+        issues = cl.validate_rs_type_branch({"related_type": "5"})
+        assert [i.code for i in issues] == ["RS03_INVALID_CODE"]
+
+    def test_severity_and_message(self):
+        (issue,) = cl.validate_rs_type_branch(
+            dict(self.INDIVIDUAL_OK, gender=None)
+        )
+        assert issue.code == "RS10_REQUIRED_FOR_TYPE"
+        assert issue.severity is Severity.FIELD
+        assert "Gender is required when Related Type is '2'" in issue.message
+
+
+class TestGSTypeBranch:
+    def test_complete_entity_passes(self):
+        gs = {
+            "guarantor_type": "1",
+            "business_category": "07",
+            "business_industry_type": "11",
+            "guarantor_entity_name": "New Hotel",
+        }
+        assert cl.validate_gs_type_branch(gs) == []
+
+    def test_bare_entity_reports_the_three_entity_fields(self):
+        issues = cl.validate_gs_type_branch({"guarantor_type": "3"})
+        assert [i.code for i in issues] == [
+            "GS04_REQUIRED_FOR_TYPE",   # Business Category
+            "GS05_REQUIRED_FOR_TYPE",   # Business/Industry Type
+            "GS06_REQUIRED_FOR_TYPE",   # Guarantor Entity Name
+        ]
+
+    def test_individual_requires_only_full_name(self):
+        # GS's Gender/DOB/State/Pin rows are When-Available in the source,
+        # unlike RS's Conditional equivalents — no GS rows for them.
+        assert cl.validate_gs_type_branch(
+            {"guarantor_type": "2", "full_name": "RAJU"}
+        ) == []
+        issues = cl.validate_gs_type_branch({"guarantor_type": "4"})
+        assert [i.code for i in issues] == ["GS08_REQUIRED_FOR_TYPE"]
+
+    def test_out_of_domain_type_flagged_without_branching(self):
+        issues = cl.validate_gs_type_branch({"guarantor_type": "0"})
+        assert [i.code for i in issues] == ["GS03_INVALID_CODE"]
+        assert "Guarantor Type" in issues[0].message
 
 
 class TestClustersOverTheFixture:

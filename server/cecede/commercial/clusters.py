@@ -7,9 +7,10 @@ coordinated rule, not per-field conditionals scattered across callers.
 Built here: the CR wilful-default cluster (field 35 gates 36), the CR
 suit-filed cluster (field 37 gates 38-40 together), Annexure B's ARC rules
 and Annexure D's Legal Constitution x Relationship matrix — the latter two
-driven by rule tables in reference_data/, never hardcoded. Still deferred
-from Section 5: the RS/GS Entity-vs-Individual branch and RS's six-way ID
-mutual requirement.
+driven by rule tables in reference_data/, never hardcoded — and the RS/GS
+Entity-vs-Individual requirement branch (field 3 in both segments deciding
+which fields are required). Still deferred from Section 5: the six-way ID
+mutual-requirement clusters (RS fields 14-19, GS fields 13-18).
 
 Severities: as with the field validators, the commercial source states no
 failure action for these rules; everything reports at FIELD severity as the
@@ -21,7 +22,7 @@ from __future__ import annotations
 from typing import Mapping
 
 from cecede.commercial import reference_data as rd
-from cecede.commercial.segments import CR_SPEC, RS_SPEC
+from cecede.commercial.segments import CR_SPEC, GS_SPEC, RS_SPEC
 from cecede.core.severity import Issue, Severity
 
 FIELD = Severity.FIELD
@@ -174,3 +175,89 @@ def validate_annexure_d(
             f"'{legal_constitution}' ({lc_name}).",
         )
     ]
+
+
+# --- RS/GS Entity-vs-Individual requirement branch (Section 5, Sprint 3) ---
+#
+# RS.3 (Related Type) and GS.3 (Guarantor Type) carry the same four-value
+# split, and the Section 4.4/4.6 field tables hang their conditionality on
+# it. Each table below is (field, source label, types requiring it) —
+# requirements only. The tables' "only when Type ..." presence gates (DIN
+# et al.) are NOT enforced: the source's own gating there is flagged as
+# unconfirmed (brief 4.4), and presence-with-wrong-type is a different rule
+# from required-and-missing.
+
+_TYPE_LABELS = {
+    "1": "entity in India",
+    "2": "resident individual",
+    "3": "entity outside India",
+    "4": "NRI individual",
+}
+
+_ENTITY = ("1", "3")
+_INDIVIDUAL = ("2", "4")
+_IN_INDIA = ("1", "2")
+
+_RS_TYPE_REQUIRED = (
+    ("business_entity_name", "Business Entity Name", _ENTITY),
+    ("business_category", "Business Category", _ENTITY),
+    ("business_industry_type", "Business/Industry Type", _ENTITY),
+    ("full_name", "Full Name", _INDIVIDUAL),
+    ("gender", "Gender", _INDIVIDUAL),
+    ("date_of_birth", "Date of Birth", _INDIVIDUAL),
+    # RS.14's Type=1 arm. Its other arm ("Type=2 and none of fields 15-19")
+    # is the six-way ID cluster's, not a per-type requirement.
+    ("pan", "PAN", ("1",)),
+    ("state_ut", "State/Union Territory", _IN_INDIA),
+    ("pin_code", "Pin Code", _IN_INDIA),
+)
+
+# GS's table is smaller by design: its Gender, Date of Birth, State and Pin
+# Code rows are all When-Available in the source, not Conditional like RS's.
+_GS_TYPE_REQUIRED = (
+    ("business_category", "Business Category", _ENTITY),
+    ("business_industry_type", "Business/Industry Type", _ENTITY),
+    ("guarantor_entity_name", "Guarantor Entity Name", _ENTITY),
+    ("full_name", "Full Name", _INDIVIDUAL),
+)
+
+
+def _validate_type_branch(segment, spec, type_label, type_value, rules, values):
+    if type_value is None:
+        # A missing Required field is general requirement enforcement's
+        # finding, not the branch's; without a type there is no branching.
+        return []
+    if type_value not in _TYPE_LABELS:
+        return [
+            _issue(
+                segment, 3, "INVALID_CODE",
+                f"{type_label} must be 1, 2, 3 or 4, not '{type_value}'.",
+            )
+        ]
+    return [
+        _issue(
+            segment, spec.field_number(field), "REQUIRED_FOR_TYPE",
+            f"{label} is required when {type_label} is '{type_value}' "
+            f"({_TYPE_LABELS[type_value]}).",
+        )
+        for field, label, types in rules
+        if type_value in types and values.get(field) is None
+    ]
+
+
+def validate_rs_type_branch(rs: Values) -> list[Issue]:
+    """RS.3 (Related Type) decides which RS fields are required — the
+    Section 4.4 conditions applied as one coordinated check."""
+    return _validate_type_branch(
+        "RS", RS_SPEC, "Related Type", rs.get("related_type"),
+        _RS_TYPE_REQUIRED, rs,
+    )
+
+
+def validate_gs_type_branch(gs: Values) -> list[Issue]:
+    """GS.3 (Guarantor Type) decides which GS fields are required — the
+    Section 4.6 conditions applied as one coordinated check."""
+    return _validate_type_branch(
+        "GS", GS_SPEC, "Guarantor Type", gs.get("guarantor_type"),
+        _GS_TYPE_REQUIRED, gs,
+    )
