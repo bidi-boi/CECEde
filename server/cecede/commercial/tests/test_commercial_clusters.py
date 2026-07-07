@@ -297,6 +297,41 @@ class TestGSTypeBranch:
         assert "Guarantor Type" in issues[0].message
 
 
+class TestRSIdCluster:
+    ID_FIELDS = (
+        "pan", "voter_id", "passport_number",
+        "driving_licence_id", "uid", "ration_card_no",
+    )
+
+    @pytest.mark.parametrize("id_field", ID_FIELDS)
+    @pytest.mark.parametrize("related_type", ["2", "4"])
+    def test_any_single_id_satisfies_the_cluster(self, related_type, id_field):
+        # Also the exact Type=4 reduction: a non-Passport, non-Licence ID
+        # excuses both fields the source names for NRIs.
+        rs = {"related_type": related_type, id_field: "SOME-ID-VALUE"}
+        assert cl.validate_rs_id_cluster(rs) == []
+
+    @pytest.mark.parametrize("related_type", ["2", "4"])
+    def test_all_six_blank_yields_one_segment_scoped_finding(self, related_type):
+        issues = cl.validate_rs_id_cluster({"related_type": related_type})
+        assert len(issues) == 1
+        assert issues[0].code == "RS_ID_REQUIRED"
+        assert issues[0].severity is Severity.FIELD
+        assert issues[0].field_tag is None
+        assert "At least one of" in issues[0].message
+
+    def test_nri_message_names_passport_and_licence(self):
+        (issue,) = cl.validate_rs_id_cluster({"related_type": "4"})
+        assert "Passport Number or Driving Licence ID" in issue.message
+
+    @pytest.mark.parametrize("related_type", ["1", "3", None, "9"])
+    def test_entity_missing_and_invalid_types_are_not_the_clusters_finding(
+        self, related_type
+    ):
+        # Type=1's PAN duty and the type-domain check belong to the branch.
+        assert cl.validate_rs_id_cluster({"related_type": related_type}) == []
+
+
 class TestClustersOverTheFixture:
     def test_sample_produces_no_cluster_issues(self):
         # Both facilities are status '01'/blank, wilful default '0'/blank,

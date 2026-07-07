@@ -9,8 +9,9 @@ suit-filed cluster (field 37 gates 38-40 together), Annexure B's ARC rules
 and Annexure D's Legal Constitution x Relationship matrix — the latter two
 driven by rule tables in reference_data/, never hardcoded — and the RS/GS
 Entity-vs-Individual requirement branch (field 3 in both segments deciding
-which fields are required). Still deferred from Section 5: the six-way ID
-mutual-requirement clusters (RS fields 14-19, GS fields 13-18).
+which fields are required) and RS's six-way ID mutual requirement (fields
+14-19). Still deferred from Section 5: GS's six-way ID cluster (fields
+13-18).
 
 Severities: as with the field validators, the commercial source states no
 failure action for these rules; everything reports at FIELD severity as the
@@ -261,3 +262,53 @@ def validate_gs_type_branch(gs: Values) -> list[Issue]:
         "GS", GS_SPEC, "Guarantor Type", gs.get("guarantor_type"),
         _GS_TYPE_REQUIRED, gs,
     )
+
+
+# --- six-way ID mutual requirement (Section 5, Sprint 3) --------------------
+#
+# RS fields 14-19 and GS fields 13-18 name the same six ID types under the
+# same field names. The Section 4.4 per-field conditions reduce to: for an
+# individual related party, ANY one of the six present satisfies every
+# condition; only when all six are blank is anything required. (True for
+# NRI individuals too — the source obliges only Passport/Driving Licence
+# there, but each is excused whenever any other ID is given.) Same lesson
+# as Phase 1's consumer PT/ID logic: one coordinated check, one finding,
+# not six entangled per-field conditionals — and, following that precedent
+# (ID_OR_PHONE_REQUIRED), the finding is segment-scoped with no field tag,
+# since blaming one of six equally-acceptable fields would be arbitrary.
+
+_ID_FIELDS = (
+    "pan", "voter_id", "passport_number",
+    "driving_licence_id", "uid", "ration_card_no",
+)
+_ID_LABELS = (
+    "PAN, Voter ID, Passport Number, Driving Licence ID, UID or "
+    "Ration Card No"
+)
+
+
+def _validate_id_cluster(segment: str, type_label: str, type_value, values: Values) -> list[Issue]:
+    if type_value not in _INDIVIDUAL:
+        # Entity types carry no six-way rule (RS Type=1's PAN duty is the
+        # type branch's); missing/invalid types are handled there too.
+        return []
+    if any(values.get(field) is not None for field in _ID_FIELDS):
+        return []
+    nri_note = (
+        " (for an NRI individual the source names Passport Number or "
+        "Driving Licence ID)"
+        if type_value == "4" else ""
+    )
+    return [
+        Issue(
+            FIELD, segment, None, f"{segment}_ID_REQUIRED",
+            f"At least one of {_ID_LABELS} is required when {type_label} "
+            f"is '{type_value}' ({_TYPE_LABELS[type_value]}){nri_note}.",
+        )
+    ]
+
+
+def validate_rs_id_cluster(rs: Values) -> list[Issue]:
+    """RS fields 14-19: at least one of the six ID types is required for an
+    individual related party (Related Type 2 or 4)."""
+    return _validate_id_cluster("RS", "Related Type", rs.get("related_type"), rs)
