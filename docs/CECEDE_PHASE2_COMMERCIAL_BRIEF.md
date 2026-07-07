@@ -1,6 +1,13 @@
 # CECEde — Phase 2: Commercial UCRF Build Spec (consolidated, fully source-verified)
 
-**Status:** every segment and every catalogue in the source document has now been read directly, except Currency Code (8.8) and Country Code (8.16) — both hundreds of rows, deliberately not transcribed here, see the note under Catalogues for why that's a considered choice, not a gap. Nothing else in this document should be treated as inferred or summarized-from-memory; where the source itself is ambiguous or inconsistent, that's flagged explicitly below rather than resolved silently.
+**Source status:** every segment and every catalogue in the source document has now been read directly, except Currency Code (8.8) and Country Code (8.16) — both hundreds of rows, deliberately not transcribed here, see the note under Catalogues for why that's a considered choice, not a gap. Nothing else in this document should be treated as inferred or summarized-from-memory; where the source itself is ambiguous or inconsistent, that's flagged explicitly below rather than resolved silently.
+
+**Sprint status (as of this revision):**
+- **Sprint 1 — done, reviewed.** `core/delimited_codec.py`, all nine segment schemas, reference-data CSVs for the five confirmed catalogues (Legal Constitution, Business Category, Industry Type, Location Type, Relationship Type), PAN structural validation, catalogue-free DDMMYYYY date rule. Remaining catalogues (Currency, Credit Type, Asset Classification/DPD, Account Status, Suit Filed Status, Security Type/Classification, Guarantee/Security Coverage, Repayment Frequency, Assessment Agency, Reason for Dishonour) are still `NotImplementedError` stubs — untouched backlog, not part of any sprint scoped so far.
+- **Sprint 2 — done, reviewed.** Annexure B and D as data-driven rule tables, CR's wilful-default and suit-filed clusters, Table 2 sequencing, TS count pre-flight, end-to-end `pipeline.py`. `dpd_encoding.py` (build order item 4) is still unbuilt — Annexure B's DPD check only needed exact-string-equality to `1000`, so its absence hasn't blocked anything yet, but it's still open.
+- **Sprint 3 — scoped below, not yet run.** Section 5's two remaining coordinated validators: RS/GS Entity-vs-Individual branching, and the six-way ID clusters for both RS and GS.
+- **DQI Commercial scorer — blocked, not scheduled.** See the note under Section 9. Do not build against the "Annex IX" figures referenced anywhere in this project's research history; that summary was never verified against a primary regulatory document, unlike everything else in this spec.
+- **CLI harness — not in scope for Sprint 3.** Bundling it with a half-built validator (backlog catalogues still stubbed, DQI blocked) produces a harness with little to report through. Revisit once Sprint 3 is reviewed.
 
 **Source:** `Uniform Credit Reporting Format – Commercial Repository`, v3.9, April 2025 — now at `docs/commercial-ucrf-spec.md`. Consumer spec is at `docs/consumer-ucrf-spec.md` (or equivalent) in the same folder — both versioned independently, don't assume they move together.
 
@@ -232,7 +239,7 @@ Mirrors RS's Entity/Individual branching (field 3: Guarantor Type, same four val
 | 10 | Company Registration Number | When Available | Text | 30 | Type ∈{1,3} |
 | 11 | Date of Incorporation | When Available | Date | 8 | Type ∈{1,3} |
 | 12 | Date of Birth | When Available | Date | 8 | Type ∈{2,4} |
-| 13–18 | PAN / Voter ID / Passport / Driving Licence / UID / Ration Card | When Available | Text | 10/30/30/30/30/30 | Type ∈{2,4}, **not stated as mutually-required like RS's equivalent cluster — confirm before assuming the same "at least one" rule applies here** |
+| 13–18 | PAN / Voter ID / Passport / Driving Licence / UID / Ration Card | When Available | Text | 10/30/30/30/30/30 | Type ∈{2,4}. **Resolved for Sprint 3:** the source's Option column marks these "When Available," not "Conditional" like RS's equivalent fields — a real, source-grounded distinction, not just an assumption. Build the same "at least one required" shape as RS's cluster anyway (same severity, same code convention, no special-casing), since an unbuilt check is worse than a provisional one — but treat the RS/GS distinction in severity or UX as an open decision to revisit once Sprint 3's output is visible, not something to resolve now. |
 | 19 | CIN | When Available | Text | 30 |
 | 20 | DIN | When Available | Text | 12 | Type ∈{2,4}, same odd gating as RS.21 |
 | 21 | TIN | When Available | Text | 30 |
@@ -291,8 +298,14 @@ Only cheques dishonoured for Insufficient Funds *or Closed Accounts* are reporta
 
 ## 5. Coordinated multi-field validators (build as single units, not independent field checks)
 
-- **RS/GS Entity-vs-Individual branch** — one function per segment deciding which fields are required based on Related/Guarantor Type, not scattered per-field conditionals.
+**Sprint 2 built and reviewed:** CR wilful-default cluster (field 35 gates 36), CR suit-filed cluster (field 37 gates 38–40 together), Annexure B, Annexure D. Details unchanged from prior revision, kept below for reference.
+
+**Sprint 3 scope — the two items Section 5 still lacked:**
+- **RS/GS Entity-vs-Individual branch** — one function per segment (RS field 3 Related Type; GS field 3 Guarantor Type — same four-value split) deciding which fields are required, not scattered per-field conditionals.
 - **RS's six-way ID mutual-requirement** (fields 14–19) — same discipline as Phase 1's consumer PT/ID logic.
+- **GS's six-way ID cluster** (fields 13–18) — build the same shape as RS's (at least one required), same severity, same code family. See the resolved note under Section 4.6: this is provisional, not a claim that RS and GS should be treated identically forever — just that an unbuilt check is worse than a provisional one, and the RS-vs-GS distinction is a decision for after this sprint's output is visible.
+
+**Already built (Sprint 2), unchanged:**
 - **CR wilful-default cluster** — field 35 gates field 36.
 - **CR suit-filed cluster** — field 37 gates fields 38–40 together.
 - **Annexure B (ARC rules)**, verbatim:
@@ -387,17 +400,21 @@ Save the provided sample verbatim at `server/cecede/commercial/tests/fixtures/sa
 
 ## 9. Build order
 
-1. `core/delimited_codec.py` — golden fixture first, using the sample's pipe-delimited structure as the first test.
-2. Segment schemas for all nine segments, per Section 4.
-3. Reference-data CSVs per Section 6 (hand-transcribe the small catalogues, script-extract Currency/Country).
-4. `dpd_encoding.py` — the hybrid Asset Classification/DPD parser, tested against both the enum codes and several integer-encoded DPD values including the `1000`/`1999` boundary cases.
-5. Field-level validators, segment by segment.
-6. Coordinated cluster validators per Section 5 (RS/GS branching, RS's 6-way ID cluster, CR's wilful-default/suit-filed clusters, Annexure B, Annexure D lookup).
-7. Section 2's sequencing state machine + Section 3's file-envelope checks (including TS count cross-check).
-8. Run the full pipeline against the sample fixture end-to-end; confirm both flagged anomalies are caught correctly.
-9. `commercial/dqi.py` implementing `core.dqi.DQIScorer` — new rubric, business risk signals genuinely differ from consumer's.
-10. CLI harness, mirroring Phase 1's `python -m cecede consumer ...` pattern as `python -m cecede commercial ...`.
+1. ~~`core/delimited_codec.py`~~ — **done, Sprint 1.**
+2. ~~Segment schemas for all nine segments~~ — **done, Sprint 1.**
+3. ~~Reference-data CSVs, five confirmed catalogues~~ — **done, Sprint 1.** Currency/Country script-extraction and the remaining stubbed catalogues (Credit Type, Asset Classification/DPD, Account Status, Suit Filed Status, Security/Guarantee types, Repayment Frequency, Assessment Agency, Reason for Dishonour) are untouched backlog — not scoped into Sprint 3.
+4. `dpd_encoding.py` — **still unbuilt.** Not blocking anything so far (Annexure B's DPD check only needed string-equality to `1000`), but any future work on Account Status or Credit Type will need it. Not in Sprint 3 scope unless you decide otherwise.
+5. ~~Field-level validators, five confirmed catalogues~~ — **done, Sprint 1.**
+6. Coordinated cluster validators per Section 5:
+   - ~~CR wilful-default, CR suit-filed, Annexure B, Annexure D~~ — **done, Sprint 2.**
+   - **RS/GS Entity-vs-Individual branching, RS's six-way ID cluster, GS's six-way ID cluster — Sprint 3, scoped above.**
+7. ~~Section 2 sequencing + Section 3 file-envelope checks (TS count cross-check)~~ — **done, Sprint 2.**
+8. ~~Run the full pipeline against the sample fixture end-to-end~~ — **done, Sprint 2**; re-run after Sprint 3 to confirm the pinned issue inventory changes only if the real sample actually trips one of the new clusters — don't assume either way without checking.
+9. `commercial/dqi.py` — **blocked, do not build.** No primary source for commercial DQI weighting exists in this project. The "Annex IX, 100 points across Address/Borrower/Relationship/Guarantor/Credit Facility" figures that have circulated came from an early research summary of the RBI Master Direction, never verified against that document directly — unlike every other rule in this spec, which was read from the source firsthand. Acquire and read the actual primary source before this step is even planned, the same discipline applied to Annexures B and D.
+10. CLI harness — **not in Sprint 3.** Revisit once the validator's remaining backlog (item 4, item 9) has a clearer shape.
 
 ## 10. Non-hallucination directive
 
-This document is now complete against the source except the two large lookup catalogues (deliberately deferred to programmatic extraction, not a knowledge gap) and the items explicitly flagged inline above (GS's mislabeled CKYC/Udyam field, RS.21/GS.20's odd DIN gating, the missing "Closed Accounts" dishonour code, the overdue-bucket sum question, the RS-GS cross-consistency question). Where this document flags something as unconfirmed, it means exactly that — read the source directly before building the corresponding logic, don't resolve it by inference a second time.
+This document is now complete against the source except the two large lookup catalogues (deliberately deferred to programmatic extraction, not a knowledge gap) and the items explicitly flagged inline above (GS's mislabeled CKYC/Udyam field, RS.21/GS.20's odd DIN gating, the missing "Closed Accounts" dishonour code, the overdue-bucket sum question, the RS-GS cross-consistency question, and now the RS-vs-GS ID-cluster severity/UX question deferred to post-Sprint-3). Where this document flags something as unconfirmed, it means exactly that — read the source directly before building the corresponding logic, don't resolve it by inference a second time.
+
+**One more, added this revision, more serious than the others:** the "Commercial DQI = Annex IX, 100 points across five weighted categories" figure that has circulated in this project's planning is not sourced from `docs/commercial-ucrf-spec.md` at all — it's from an early deep-research summary of a separate document (the RBI Master Direction) that nobody on this project has read directly. Every other rule in this spec was verified against a primary text before being written down here. That one wasn't, and it should not be treated as equivalent in reliability to anything else in this document until it is.

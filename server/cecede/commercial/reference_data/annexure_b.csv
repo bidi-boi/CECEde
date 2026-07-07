@@ -1,0 +1,8 @@
+account_status,source_label,field,check,value
+10,Current balance,current_balance,eq_number,0
+10,Amount Overdue,amount_overdue,eq_number,0
+10,DPD/AC,asset_classification_dpd,eq_code,1000
+10,Date Closed,account_status_date,not_blank,
+11,Current balance,current_balance,gt_number,0
+11,Amount Overdue,amount_overdue,gt_number,0
+11,Sanctioned Date,sanction_date,not_blank,
