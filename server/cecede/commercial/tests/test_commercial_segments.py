@@ -32,11 +32,11 @@ class TestSchemaShape:
     def test_field_counts_match_the_brief(self, identifier, count):
         assert len(seg.SEGMENT_SPECS[identifier].fields) == count
 
-    def test_exactly_the_eight_built_segments(self):
-        # CD is deliberately deferred (unread fields); everything else from
-        # Table 2's grammar is present.
-        assert set(seg.SEGMENT_SPECS) == {"HD", "BS", "AS", "RS", "CR", "GS", "SS", "TS"}
-        assert "CD" not in seg.SEGMENT_SPECS
+    def test_exactly_the_nine_built_segments(self):
+        # Every segment in Table 2's grammar, CD included (source §7.8).
+        assert set(seg.SEGMENT_SPECS) == {
+            "HD", "BS", "AS", "RS", "CR", "GS", "SS", "CD", "TS"
+        }
 
     @pytest.mark.parametrize("identifier", sorted(seg.DECLARED_FIELD_COUNTS))
     def test_field_one_is_the_identifier(self, identifier):
@@ -66,6 +66,39 @@ class TestSchemaShape:
         assert f.name == "guarantee_invocation_date"
         assert f.field_type is FieldType.TEXT
         assert f.length == 58
+
+    def test_cd_field_table(self):
+        # §7.8 verbatim: five Required fields, one conditional date (single
+        # cheque dishonoured only), a Required reason code, and a filler.
+        spec = seg.CD_SPEC
+        assert [f.name for f in spec.fields] == [
+            "segment_identifier", "date_of_dishonour", "amount",
+            "instrument_cheque_number", "number_of_times_dishonoured",
+            "cheque_issue_date", "reason_for_dishonour", "filler",
+        ]
+        assert spec.fields[1].field_type is FieldType.DATE
+        assert spec.fields[2].field_type is FieldType.NUMERIC
+        assert spec.fields[2].length == 20
+        assert spec.fields[5].requirement is Requirement.CONDITIONAL
+        assert spec.fields[6].requirement is Requirement.REQUIRED
+        assert spec.fields[7].length == 18
+
+    def test_cd_line_decodes(self):
+        # No CD in the sample fixture (unexercised path built from spec
+        # text alone) — decode a spec-conformant hand-written line instead.
+        values = codec.decode_segment(
+            seg.CD_SPEC, "CD|15012025|500000|123456|1|10012025|01|"
+        )
+        assert values == {
+            "segment_identifier": "CD",
+            "date_of_dishonour": "15012025",
+            "amount": "500000",
+            "instrument_cheque_number": "123456",
+            "number_of_times_dishonoured": "1",
+            "cheque_issue_date": "10012025",
+            "reason_for_dishonour": "01",
+            "filler": None,
+        }
 
     def test_pinned_gs_38_is_udyam_not_ckyc(self):
         # SOURCE FLAG: the source's name column says "CKYC", its description
