@@ -7,10 +7,8 @@ only be followed by AS, an address block must reach RS, and RS must reach CR,
 so a borrower with no address, relationship or credit facility cannot parse
 as a legal sequence.
 
-CD appears in the grammar even though its segment schema is deferred
-(fields unread): sequencing judges identifiers, not contents, and a file
-containing CD segments is sequence-legal — it fails later at decode time
-until the CD schema lands.
+Sequencing judges identifiers, not contents: whether a CD-bearing file
+decodes is the schema table's concern (segments.py), never this grammar's.
 
 Envelope violations reject the whole file, so everything here reports at
 RECORD severity; sequencing issues carry segment "FILE" (they belong to no

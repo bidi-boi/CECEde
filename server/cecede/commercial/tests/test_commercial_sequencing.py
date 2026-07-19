@@ -39,9 +39,9 @@ class TestValidateSequence:
     def test_minimal_legal_file(self):
         assert sq.validate_sequence(["HD", "BS", "AS", "RS", "CR", "TS"]) == []
 
-    def test_cd_is_sequence_legal_despite_deferred_schema(self):
-        # Sequencing judges identifiers only; a CD-bearing file passes here
-        # and fails at decode time until the CD schema is built.
+    def test_cd_is_sequence_legal(self):
+        # Sequencing judges identifiers only — CD's legality here never
+        # depended on its schema (which has since landed in segments.py).
         assert sq.validate_sequence(
             ["HD", "BS", "AS", "RS", "CR", "CD", "CD", "TS"]
         ) == []

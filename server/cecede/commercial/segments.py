@@ -5,10 +5,11 @@ package there are no dataclass models here: delimited decoding already yields
 plain name -> value dicts, and nothing about the framing needs a second
 representation to serialize from.
 
-CD (Dishonour of Cheques) is deliberately absent: its remaining fields are
-unread against the source (build instruction) — add it per brief Section 4.8
-once confirmed. The sequencing grammar (Table 2, brief Section 2) belongs to
-sequencing.py, not here.
+All nine Table 1 segments are present. CD, deferred through Sprint 3, is
+transcribed from source Section 7.8 (read in full for the emit build; the
+sample exercises it nowhere, so its tests are spec-text-only). The
+sequencing grammar (Table 2, brief Section 2) belongs to sequencing.py,
+not here.
 """
 
 from __future__ import annotations
@@ -279,6 +280,25 @@ SS_SPEC = SegmentSpec(
     ),
 )
 
+# 4.8 CD — Dishonour of Cheques (when-available sub-segment of CR, repeatable).
+# Only cheques dishonoured for Insufficient Funds or Closed Accounts are
+# reportable per the segment description — yet catalogue 8.21 defines a single
+# code ('01' Insufficient Funds). That gap lives with the catalogue validator
+# stub, not here.
+CD_SPEC = SegmentSpec(
+    identifier="CD",
+    fields=(
+        FieldSpec("segment_identifier", T, 2, REQ),
+        FieldSpec("date_of_dishonour", D, 8, REQ),      # the cycle of dishonour
+        FieldSpec("amount", N, 20, REQ),
+        FieldSpec("instrument_cheque_number", T, 30, REQ),
+        FieldSpec("number_of_times_dishonoured", N, 10, REQ),
+        FieldSpec("cheque_issue_date", D, 8, COND),     # only if a single cheque dishonoured
+        FieldSpec("reason_for_dishonour", T, 2, REQ),   # catalogue 8.21
+        FieldSpec("filler", T, 18, WA),
+    ),
+)
+
 # 4.9 TS — File Closure (terminal, exactly 1/file). Declared counts must
 # equal the file's actual BS/CR counts — a pre-flight envelope check
 # (brief Section 3), not per-record validation.
@@ -302,8 +322,8 @@ SEGMENT_SPECS: dict[str, SegmentSpec] = {
         CR_SPEC,
         GS_SPEC,
         SS_SPEC,
+        CD_SPEC,
         TS_SPEC,
-        # CD deliberately absent — see module docstring.
     )
 }
 
@@ -311,5 +331,6 @@ SEGMENT_SPECS: dict[str, SegmentSpec] = {
 # the segment identifier). Pinned so a dropped/duplicated transcription line
 # fails loudly.
 DECLARED_FIELD_COUNTS = {
-    "HD": 7, "BS": 27, "AS": 17, "RS": 39, "CR": 45, "GS": 38, "SS": 7, "TS": 4,
+    "HD": 7, "BS": 27, "AS": 17, "RS": 39, "CR": 45, "GS": 38, "SS": 7,
+    "CD": 8, "TS": 4,
 }
