@@ -67,7 +67,12 @@ class TestConfirmedCatalogueValidators:
             (v.validate_business_category, "01", "08", "BS14_INVALID_CODE"),
             (v.validate_industry_type, "11", "12", "BS15_INVALID_CODE"),
             (v.validate_location_type, "06", "07", "AS02_INVALID_CODE"),
+            (v.validate_state_ut, "36", "37", "AS09_INVALID_CODE"),
             (v.validate_relationship_type, "53", "13", "RS04_INVALID_CODE"),
+            (v.validate_credit_type, "9026", "0101", "CR07_INVALID_CODE"),
+            (v.validate_asset_classification_dpd, "1214", "2000", "CR15_INVALID_CODE"),
+            (v.validate_account_status, "12", "13", "CR26_INVALID_CODE"),
+            (v.validate_suit_filed_status, "00", "06", "CR37_INVALID_CODE"),
         ],
     )
     def test_valid_invalid_and_missing(self, validate, valid, invalid, expected_code):
@@ -85,6 +90,11 @@ class TestConfirmedCatalogueValidators:
         assert issues[0].code == "RS06_INVALID_CODE"
         issues = v.validate_industry_type("99", segment="GS", field_number=5)
         assert issues[0].code == "GS05_INVALID_CODE"
+        # State appears in AS, RS and GS.
+        issues = v.validate_state_ut("99", segment="RS", field_number=31)
+        assert issues[0].code == "RS31_INVALID_CODE"
+        issues = v.validate_state_ut("99", segment="GS", field_number=29)
+        assert issues[0].code == "GS29_INVALID_CODE"
 
 
 class TestPanFormat:
@@ -157,12 +167,7 @@ class TestUnreadCatalogueStubs:
     @pytest.mark.parametrize(
         "stub",
         [
-            v.validate_state_ut,
             v.validate_currency_code,
-            v.validate_credit_type,
-            v.validate_asset_classification_dpd,
-            v.validate_account_status,
-            v.validate_suit_filed_status,
             v.validate_transaction_type_code,
             v.validate_security_type,
             v.validate_security_classification,

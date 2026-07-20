@@ -7,7 +7,7 @@ Composes what Phase 2 has built so far, in pre-flight -> per-segment order:
    file outright and short-circuits everything else;
 2. envelope pre-flight: Table 2 sequencing + the TS count cross-check;
 3. per-segment field rules: the DDMMYYYY date rule over every Date-typed
-   field, the five confirmed catalogues, PAN format;
+   field, the confirmed catalogues (8.2-8.7, 8.9-8.12), PAN format;
 4. clusters: wilful default, suit filed, Annexure B, Annexure D (the
    borrower's Legal Constitution carried across to its RS sub-segments),
    the RS/GS Entity-vs-Individual requirement branch and the six-way ID
@@ -50,6 +50,7 @@ def validate_file(data: bytes | str) -> list[Issue]:
             issues += v.validate_pan(values["pan"])
         elif identifier == "AS":
             issues += v.validate_location_type(values["location_type"])
+            issues += v.validate_state_ut(values["state_ut"])
         elif identifier == "RS":
             issues += v.validate_relationship_type(values["relationship"])
             issues += v.validate_business_category(
@@ -59,6 +60,9 @@ def validate_file(data: bytes | str) -> list[Issue]:
                 values["business_industry_type"], "RS", RS_SPEC.field_number("business_industry_type")
             )
             issues += v.validate_pan(values["pan"], "RS", RS_SPEC.field_number("pan"))
+            issues += v.validate_state_ut(
+                values["state_ut"], "RS", RS_SPEC.field_number("state_ut")
+            )
             issues += clusters.validate_annexure_d(
                 legal_constitution, values["relationship"]
             )
@@ -72,9 +76,18 @@ def validate_file(data: bytes | str) -> list[Issue]:
                 values["business_industry_type"], "GS", GS_SPEC.field_number("business_industry_type")
             )
             issues += v.validate_pan(values["pan"], "GS", GS_SPEC.field_number("pan"))
+            issues += v.validate_state_ut(
+                values["state_ut"], "GS", GS_SPEC.field_number("state_ut")
+            )
             issues += clusters.validate_gs_type_branch(values)
             issues += clusters.validate_gs_id_cluster(values)
         elif identifier == "CR":
+            issues += v.validate_credit_type(values["credit_type"])
+            issues += v.validate_asset_classification_dpd(
+                values["asset_classification_dpd"]
+            )
+            issues += v.validate_account_status(values["account_status"])
+            issues += v.validate_suit_filed_status(values["suit_filed_status"])
             issues += clusters.validate_wilful_default_cluster(values)
             issues += clusters.validate_suit_filed_cluster(values)
             issues += clusters.validate_annexure_b(values)
