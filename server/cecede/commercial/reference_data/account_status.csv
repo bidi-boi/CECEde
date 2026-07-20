@@ -1,0 +1,13 @@
+code,name
+01,Open
+02,Closed By Payment
+03,Settled & Closed
+04,Restructured
+05,Written Off
+06,Settled Post Write Off
+07,Invoked
+08,Devolved
+09,Restructured Due to Natural Calamity
+10,Sold to ARC (refer Annex. B for validations)
+11,Purchase from Bank
+12,Restructured & Closed

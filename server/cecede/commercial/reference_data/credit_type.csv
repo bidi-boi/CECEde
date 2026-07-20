@@ -1,0 +1,60 @@
+code,name
+0100,Cash credit
+0200,Overdraft
+0300,Demand loan
+0310,Loan extended through credit cards
+0410,Medium term loan (period above 1 year and up to 3 years)
+0420,Long term loan (period above 3 years)
+0500,Packing credit (all export pre-shipment finance)
+0610,Export bills purchased
+0620,Export bills discounted
+0630,Export bills advanced against
+0640,Advances against export cash incentives and duty draw-back claims
+0710,Inland bills purchased
+0720,Inland bills discounted
+0800,Advances against import bills
+0900,Foreign currency cheques TCS/DDS/TTS/MTS purchased
+1000,Lease finance
+1100,Hire purchase
+2000,Bank guarantee
+2100,Deferred payment guarantee
+3000,Letters of credit
+3100,Corporate credit card
+4000,Commercial vehicle loan
+4100,Equipment financing (construction office medical)
+5000,Unsecured business loan
+5100,Short term loan (less than 1 year)
+5200,Aggregation of all fund based facilities
+5300,Aggregation of all non fund based facilities
+5400,Facilities interchange between fund & non fund based
+5500,Derivatives
+5600,Plain vanilla forex forward contracts
+5700,Plain vanilla int rate swap(all including INR as coupon)
+5800,Plain vanilla foreign currency option (including INR cross currency)
+5900,Complex int rate deriv with optionalities
+6000,Any complex derivative loan involving foreign currency with option
+6100,Contracts on past performance – imports
+6200,Contracts on past performance – exports
+9000,Aggregate of all borrowings due to filing of suit
+9001,Auto Loan
+9002,Property Loan
+9003,Gold Loan
+9004,Loan Against Shares/Securities
+9005,HealthCare Finance
+9006,Infrastructure Finance
+9007,Factoring with Recourse (Seller)
+9008,Commercial Paper
+9009,NCD – Non Convertible Debentures
+9010,Unhedged Foreign Currency Exposure
+9011,Payment Account (Point of Sale & Payment Gateways)
+9012,Current Loan
+9013,ARC – Secured Loan (refer Annex. B for validations)
+9014,ARC – Unsecured Loan (refer Annex. B for validations)
+9015,"Seller Financing Soft (""Seller Financing Soft"" NOT TO BE USED for loan reporting)"
+9020,Seller Financing
+9021,GECL Loan
+9022,Mudra Term Loan
+9023,Mudra Working Capital
+9024,Temporary Overdraft
+9026,Factoring without Recourse (Buyer)
+9999,Others
