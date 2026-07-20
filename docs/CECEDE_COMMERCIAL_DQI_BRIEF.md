@@ -115,10 +115,13 @@ assert RELATIONSHIP_WEIGHTS["guarantor_reported"]["pan_cin_passport_din"] == REL
 2. **Trigger scope for zeroing this category is unclear.** The source says: <cite index="16-2">"In case member is not reporting Guarantor for atleast 1 trade, then the GS Segment weightage will be 0."</cite> Read literally, this could mean: (a) the *entire file/CI-month* zeroes out guarantor weight if even one trade in it lacks a GS segment, even if other trades in the same file have one; (b) the trigger is scoped per-Borrower; or (c) per-Credit-Facility-record. The text gives no scoping keyword ("file," "CI," "borrower," "facility") to disambiguate. This is a business/product call, not something to infer from the sentence structure. **Do not silently pick (a); get sign-off before building.**
 
 ```python
-# OPEN — do not implement until scope is confirmed. Placeholder assumption below is (a),
-# the most literal reading, but it has real behavioral consequences (one missing GS
-# segment in an otherwise-complete file zeroes guarantor weight for every record in it).
-GUARANTOR_TRIGGER_SCOPE = "UNRESOLVED"  # candidates: "file", "borrower", "credit_facility"
+# RESOLVED — signed off 2026-07-20: scoped per borrower. Any CR of a given borrower
+# lacking a GS sub-segment zeroes that borrower's guarantor weight (and moves its
+# Relationship to the 30-point column); other borrowers in the file are unaffected.
+# Chosen over (a) file-level because a member-wide zero from one unrelated trade is
+# disproportionate, and over (c) facility-level because the reallocation target
+# (Relationship) is borrower-level — facility scoping is incoherent with it.
+GUARANTOR_TRIGGER_SCOPE = "borrower"
 ```
 
 ---
@@ -164,9 +167,16 @@ assert sum(weights) == 100
 
 ---
 
-## Open items requiring sign-off before build (do not resolve by inference)
+## Open items — sign-off record (2026-07-20, built in `server/cecede/commercial/dqi.py`)
 
-1. Guarantor-not-reported trigger scope: file / borrower / credit-facility level — §4.
+1. ~~Guarantor-not-reported trigger scope~~ — RESOLVED by sign-off: **per borrower** — §4.
 2. ~~Source of the Wilful-Defaulter-exemption flag~~ — RESOLVED, §5: it's `reporting_member.layer == "Base"`, per-member config, not per-record.
-3. Guarantor's "Pin Code + STATE Code" combined-attribute semantics — assumed binary-on-conjunction, unconfirmed — §4.
-4. City-validation footnote scope across Address/Relationship/Guarantor — assumed to apply to all three, unconfirmed — §1.
+3. Guarantor's "Pin Code + STATE Code" combined-attribute semantics — built as the pinned default, binary-on-conjunction; still unconfirmed by a bureau — §4.
+4. City-validation footnote scope across Address/Relationship/Guarantor — built as the pinned default, applies to all three; still unconfirmed — §1.
+
+Two new items were found during the build (not inferred past, per Execution mode) and signed off the same day:
+
+5. **Aggregation across repeated segments** (multiple AS/RS/CR/GS per borrower) — Annex VI is silent. RESOLVED by sign-off: **proportional**, attribute score = weight × pass-fraction over instances; the record total rounds to an integer at the end. Zero instances earn zero.
+6. **Credit Type 9026 interaction** — the UCRF source's RBI note says RS is not mandatory and is "excluded from DQI weighting" for Factoring-without-Recourse (Buyer) borrowers. RESOLVED by sign-off: a borrower whose **every** facility is 9026 and who reports no RS drops the Relationship category entirely and the remaining categories renormalize (denominator 80, or 70 when the guarantor reallocation is also active); any non-9026 facility keeps Relationship mandatory.
+
+Depth limitations pinned in code (not open items — they resolve only if a primary source lands in `docs/`): pin-code↔state applicability map, the CIC-maintained junk list (the annex's verbatim examples + special-characters-only serve meanwhile), the India city/town/district gazetteer, MCA/NSDL formats for CIN/TIN/Service-Tax (presence-only), and the BSR Class of Activity handbook (presence-only).
