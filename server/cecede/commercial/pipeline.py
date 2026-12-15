@@ -15,8 +15,10 @@ Composes what Phase 2 has built so far, in pre-flight -> per-segment order:
 
 Validators for unread catalogues are NotImplementedError stubs and are
 deliberately NOT wired here: for those fields, no finding means "not
-checked yet", never "valid". Also still deferred: unconditional
-missing-Required enforcement, the DQI scorer and the CLI harness.
+checked yet", never "valid". Still deferred: unconditional
+missing-Required enforcement, so a sparse file can pass with no findings
+(the Annex VI score in dqi.py is what shows it up). The CLI drives this
+module for both .txt submissions and ingested workbooks.
 """
 
 from __future__ import annotations
@@ -34,7 +36,14 @@ def validate_file(data: bytes | str) -> list[Issue]:
         decoded = codec.decode_file(data, SEGMENT_SPECS)
     except codec.DelimitedCodecError as exc:
         return [Issue(Severity.RECORD, "FILE", None, "FILE_UNPARSEABLE", str(exc))]
+    return validate_stream(decoded)
 
+
+def validate_stream(decoded: list[tuple[str, dict[str, str | None]]]) -> list[Issue]:
+    """Steps 2-4 over an already-decoded (identifier, values) stream: the
+    shape ``decode_file`` yields and ``ingest.flatten`` builds, so a
+    workbook is validated directly rather than through an encode that would
+    refuse the very over-length values the date rule exists to report."""
     issues = sequencing.validate_sequence([identifier for identifier, _ in decoded])
     issues += sequencing.validate_ts_counts(decoded)
 

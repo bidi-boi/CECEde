@@ -214,3 +214,10 @@ class TestSyntheticFiles:
         assert "CR11_ANNEXURE_B" in codes   # balance must be 0
         assert "CR15_ANNEXURE_B" in codes   # DPD must be 1000
         assert "CR27_ANNEXURE_B" in codes   # status date cannot be blank
+
+
+class TestValidateStream:
+    def test_stream_and_file_entry_points_agree_on_the_sample(self):
+        data = FIXTURE.read_bytes()
+        decoded = codec.decode_file(data, seg.SEGMENT_SPECS)
+        assert pipeline.validate_stream(decoded) == pipeline.validate_file(data)

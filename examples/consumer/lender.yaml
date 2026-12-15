@@ -1,0 +1,31 @@
+# Example lender mapping: workbook column header -> UCRF segment.tag
+# All borrowers in loans.xlsx are made up.
+header:
+  reporting_member_id: NBFC00001
+  member_short_name: DEMOFIN
+  reporting_password: CHANGE-ME
+  date_reported: '30062026'
+columns:
+  Borrower Name: PN.01
+  DOB: PN.07
+  Gender: PN.08
+  ID Type: ID.01
+  ID Number: ID.02
+  Mobile: PT.01
+  Phone Type: PT.03
+  Email: EC.01
+  Address 1: PA.01
+  City: PA.02
+  State: PA.06
+  PIN: PA.07
+  Member Code: TL.01
+  Member Name: TL.02
+  Loan No: TL.03
+  Product: TL.04
+  Ownership: TL.05
+  Disbursed On: TL.08
+  Reported On: TL.11
+  Sanctioned: TL.12
+  Balance: TL.13
+  DPD: TL.15
+  EMI: TL.40

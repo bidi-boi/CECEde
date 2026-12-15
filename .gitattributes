@@ -1,5 +1,8 @@
-# UCRF/TUDF sample fixtures are wire-format data, not source text: the
-# bureau format mandates literal \r\n segment terminators. Treat as binary
-# so git never applies line-ending conversion (core.autocrlf or otherwise)
-# on any platform — the committed bytes are the bytes every checkout gets.
-fixtures/*.txt -text
+# UCRF/TUDF sample fixtures end every segment with CRLF, and the codec
+# rejects a file without it — that's wire-format data, not a text-editing
+# convention. `text eol=crlf` (over a blanket -text) keeps these readable in
+# `git diff` while still pinning the checkout to byte-identical CRLF on every
+# platform (they used to check out as LF on Linux, failing 29 golden tests).
+# The only remaining fixture path is fixtures/ — the old duplicate under
+# server/cecede/commercial/tests/fixtures/ was removed, not just renamed.
+fixtures/*.txt text eol=crlf
