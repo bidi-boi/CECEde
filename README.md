@@ -70,3 +70,14 @@ From the `/client` directory:
 ```bash
 npm test
 ```
+
+## Running the consumer engine
+
+From `/server`, with dependencies installed, run the bundled example (five made-up borrowers):
+
+```bash
+python -m cecede consumer validate ../examples/consumer/loans.xlsx --mapping ../examples/consumer/lender.yaml --report report.html
+python -m cecede consumer emit     ../examples/consumer/loans.xlsx --mapping ../examples/consumer/lender.yaml --out .
+```
+
+`validate` prints the record outcomes and the data quality score (RBI Annex V: demographics and trade data, averaged) and can write an HTML report. `emit` also writes the accepted records to a TUDF file named `<member id>-<DDMMYYYY>-<HHMMSS>.txt`. For a real lender, copy `lender.yaml` and map their workbook's column headers to UCRF `segment.tag` targets.
