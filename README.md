@@ -81,3 +81,14 @@ python -m cecede consumer emit     ../examples/consumer/loans.xlsx --mapping ../
 ```
 
 `validate` prints the record outcomes and the data quality score (RBI Annex V: demographics and trade data, averaged) and can write an HTML report. `emit` also writes the accepted records to a TUDF file named `<member id>-<DDMMYYYY>-<HHMMSS>.txt`. For a real lender, copy `lender.yaml` and map their workbook's column headers to UCRF `segment.tag` targets.
+
+## Running the commercial engine
+
+From `/server`, run the bundled example (the CIBIL commercial sample's two borrowers, laid out as a lender workbook):
+
+```bash
+python -m cecede commercial validate ../examples/commercial/loans.xlsx --mapping ../examples/commercial/lender.yaml --layer Base
+python -m cecede commercial emit     ../examples/commercial/loans.xlsx --mapping ../examples/commercial/lender.yaml --out .
+```
+
+The input can also be an already-delimited UCRF file (`.txt`), with no `--mapping`. `validate` lists findings and, given `--layer` (the reporting member's RBI regulatory layer: Base, Middle, Upper or Top), the RBI Annex VI data quality score. Without `--layer` the score is not computed. `emit` refuses while any record-rejecting finding remains, because commercial findings cannot yet be traced to a single borrower; the example's 9-character dates make it refuse on purpose.

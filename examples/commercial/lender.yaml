@@ -1,0 +1,127 @@
+# Sheet mapping for examples/commercial/loans.xlsx: the CIBIL commercial
+# sample file's two borrowers, laid out as a lender workbook. Each sheet feeds
+# one segment; 'key' joins child rows to their borrower or credit facility.
+header:
+  member_id: MemberID
+  date_of_creation_and_certification: '28032026'
+  reporting_cycle_date: '28022026'
+  information_type: '01'
+sheets:
+  Borrower:
+    key: Borrower Ref
+    columns:
+      Branch: BS.02
+      Legal Name: BS.04
+      PAN: BS.08
+      CIN: BS.09
+      Service Tax No: BS.11
+      Constitution: BS.13
+      Category: BS.14
+      Industry: BS.15
+      Activity 1: BS.16
+      Activity 2: BS.17
+      Activity 3: BS.18
+  Address:
+    key: Borrower Ref
+    columns:
+      Location Type: AS.02
+      DUNS: AS.03
+      Addr 1: AS.04
+      Addr 2: AS.05
+      Addr 3: AS.06
+      City: AS.07
+      District: AS.08
+      State: AS.09
+      PIN: AS.10
+      Country: AS.11
+      Mobile: AS.12
+  Relationship:
+    key: Borrower Ref
+    columns:
+      DUNS: RS.02
+      Related Type: RS.03
+      Relation: RS.04
+      Prefix: RS.08
+      Full Name: RS.09
+      Gender: RS.10
+      Date of Birth: RS.13
+      PAN: RS.14
+      Voter ID: RS.15
+      UID: RS.18
+      Ration Card: RS.19
+      CIN: RS.20
+      DIN: RS.21
+      TIN: RS.22
+      Service Tax No: RS.23
+      CKYC: RS.24
+      Pct Control: RS.25
+      Addr 1: RS.26
+      Addr 2: RS.27
+      Addr 3: RS.28
+      City: RS.29
+      District: RS.30
+      State: RS.31
+      PIN: RS.32
+      Country: RS.33
+      Mobile: RS.34
+  Credit Facility:
+    key: Borrower Ref
+    columns:
+      Loan Account No: CR.02
+      Sanction Date: CR.04
+      Sanctioned Amount: CR.05
+      Currency: CR.06
+      Credit Type: CR.07
+      Tenure: CR.08
+      Repay Freq: CR.09
+      Drawing Power: CR.10
+      Outstanding Balance: CR.11
+      Expiry Date: CR.13
+      Asset Class: CR.15
+      Amount Overdue: CR.17
+      Bucket 1-30: CR.18
+      Bucket 31-60: CR.19
+      Bucket 61-90: CR.20
+      Bucket 91-180: CR.21
+      Bucket 180 Plus: CR.22
+      High Credit: CR.23
+      EMI: CR.24
+      Last Paid: CR.25
+      Account Status: CR.26
+      Status Date: CR.27
+      Written Off: CR.28
+      Restructure Reason: CR.30
+      Security Coverage: CR.32
+      Guarantee Coverage: CR.33
+      Wilful Default: CR.35
+      Suit Filed: CR.37
+  Guarantor:
+    key: Credit Facility Ref
+    columns:
+      DUNS: GS.02
+      Guarantor Type: GS.03
+      Prefix: GS.07
+      Full Name: GS.08
+      Gender: GS.09
+      Date of Birth: GS.12
+      PAN: GS.13
+      Voter ID: GS.14
+      UID: GS.17
+      Addr 1: GS.24
+      Addr 2: GS.25
+      Addr 3: GS.26
+      City: GS.27
+      District: GS.28
+      State: GS.29
+      PIN: GS.30
+      Country: GS.31
+      Mobile: GS.32
+      Phone Area: GS.33
+  Security:
+    key: Credit Facility Ref
+    columns:
+      Security Value: SS.02
+      Currency: SS.03
+      Security Type: SS.04
+      Classification: SS.05
+      Valuation Date: SS.06

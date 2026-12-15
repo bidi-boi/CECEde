@@ -231,3 +231,115 @@ class TestUsage:
         with pytest.raises(SystemExit) as excinfo:
             main([fmt, "frobnicate"])
         assert excinfo.value.code == 2
+
+
+# ---------------------------------------------------------------------------
+# Commercial workbook input and the Annex VI score (MVP glue)
+# ---------------------------------------------------------------------------
+
+from cecede.commercial import ingest as commercial_ingest  # noqa: E402
+from cecede.commercial.segments import SEGMENT_SPECS  # noqa: E402
+from cecede.commercial.tests import test_commercial_ingest as ingest_fixtures  # noqa: E402
+
+
+def commercial_workbook(tmp_path, mapping, sheets):
+    book = ingest_fixtures.write_workbook(tmp_path / "book.xlsx", sheets)
+    config = tmp_path / "lender.yaml"
+    config.write_text(yaml.safe_dump(mapping), encoding="utf-8")
+    return book, config
+
+
+def issue_lines(out: str) -> list[str]:
+    return [line for line in out.splitlines() if line.startswith("  - ")]
+
+
+class TestCommercialWorkbookInput:
+    def test_sample_workbook_reports_exactly_the_sample_files_findings(self, tmp_path, capsys):
+        # The ingest tests prove the workbook flattens to the decoded sample;
+        # this proves the CLI then judges both inputs identically, including
+        # the 9-character dates an encode step would have refused outright.
+        book, config = commercial_workbook(
+            tmp_path, ingest_fixtures.SAMPLE_MAPPING, ingest_fixtures.SAMPLE_SHEETS
+        )
+        assert main(["commercial", "validate", str(ingest_fixtures.SAMPLE)]) == 0
+        from_file = capsys.readouterr().out
+        assert main(["commercial", "validate", str(book), "--mapping", str(config)]) == 0
+        from_book = capsys.readouterr().out
+        assert len(issue_lines(from_book)) == 22
+        assert issue_lines(from_book) == issue_lines(from_file)
+
+    def test_clean_workbook_emits_its_flattened_stream(self, tmp_path, capsys):
+        book, config = commercial_workbook(
+            tmp_path, ingest_fixtures.FULL_MAPPING, ingest_fixtures.FULL_SHEETS
+        )
+        out = tmp_path / "out.txt"
+        assert main([
+            "commercial", "emit", str(book), "--mapping", str(config), "--out", str(out)
+        ]) == 0
+        assert "Wrote 2 borrower(s) / 3 credit facility(ies)" in capsys.readouterr().out
+        submission = commercial_ingest.ingest_workbook(
+            book, commercial_ingest.load_mapping_config(config)
+        )
+        assert codec.decode_file(out.read_bytes(), SEGMENT_SPECS) == commercial_ingest.flatten(submission)
+        # and the emitted file passes the delimited-file path as well
+        assert main(["commercial", "validate", str(out)]) == 0
+        assert "No issues found." in capsys.readouterr().out
+
+    def test_grouping_findings_come_first_and_block_emit(self, tmp_path, capsys):
+        sheets = dict(ingest_fixtures.FULL_SHEETS)
+        headers, rows = sheets["Borrower"]
+        sheets["Borrower"] = (headers, rows + [{"Borrower Ref": "B1", "Legal Name": "GAMMA"}])
+        book, config = commercial_workbook(tmp_path, ingest_fixtures.FULL_MAPPING, sheets)
+        assert main([
+            "commercial", "emit", str(book), "--mapping", str(config), "--out", str(tmp_path)
+        ]) == 1
+        out = capsys.readouterr().out
+        assert "BS_DUPLICATE_REF" in issue_lines(out)[0]
+        assert "EMIT REFUSED" in out
+
+    def test_workbook_without_mapping_is_a_clear_error(self, tmp_path, capsys):
+        book, _ = commercial_workbook(
+            tmp_path, ingest_fixtures.FULL_MAPPING, ingest_fixtures.FULL_SHEETS
+        )
+        assert main(["commercial", "validate", str(book)]) == 1
+        assert "pass --mapping" in capsys.readouterr().err
+
+    def test_mapping_with_a_delimited_file_is_a_clear_error(self, tmp_path, capsys):
+        _, config = commercial_workbook(
+            tmp_path, ingest_fixtures.FULL_MAPPING, ingest_fixtures.FULL_SHEETS
+        )
+        assert main([
+            "commercial", "validate", str(COMMERCIAL_FIXTURE), "--mapping", str(config)
+        ]) == 1
+        assert "only to a workbook" in capsys.readouterr().err
+
+
+class TestCommercialScore:
+    def test_no_layer_means_no_score_rather_than_a_guess(self, capsys):
+        assert main(["commercial", "validate", str(COMMERCIAL_FIXTURE)]) == 0
+        out = capsys.readouterr().out
+        assert "Data quality score: not computed" in out
+        assert "Batch DQI" not in out
+
+    def test_layer_prints_the_annex_vi_batch_score(self, capsys):
+        assert main(["commercial", "validate", str(COMMERCIAL_FIXTURE), "--layer", "Middle"]) == 0
+        out = capsys.readouterr().out
+        assert "Batch DQI: 82.5  (2 borrower(s), RBI Annex VI, Middle layer)" in out
+
+    def test_layer_must_be_one_of_the_four_rbi_layers(self):
+        with pytest.raises(SystemExit) as exc:
+            main(["commercial", "validate", str(COMMERCIAL_FIXTURE), "--layer", "Small"])
+        assert exc.value.code == 2
+
+    def test_clean_but_sparse_data_scores_low(self, tmp_path, capsys):
+        # "No issues found" is not "good data": the grouping fixture maps
+        # almost no fields, and missing-Required enforcement is still
+        # deferred, so validation passes while Annex VI scores it 14.
+        book, config = commercial_workbook(
+            tmp_path, ingest_fixtures.FULL_MAPPING, ingest_fixtures.FULL_SHEETS
+        )
+        assert main([
+            "commercial", "validate", str(book), "--mapping", str(config), "--layer", "Base"
+        ]) == 0
+        out = capsys.readouterr().out
+        assert "No issues found." in out and "Batch DQI: 14.0" in out

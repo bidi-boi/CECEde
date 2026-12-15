@@ -2,17 +2,24 @@
 
     python -m cecede consumer   validate loans.xlsx --mapping lender.yaml --report report.html
     python -m cecede consumer   emit     loans.xlsx --mapping lender.yaml --out submissions/
-    python -m cecede commercial validate submission.txt
-    python -m cecede commercial emit     submission.txt --out submissions/
+    python -m cecede commercial validate submission.txt --layer Base
+    python -m cecede commercial validate book.xlsx --mapping lender.yaml --layer Base
+    python -m cecede commercial emit     book.xlsx --mapping lender.yaml --out submissions/
 
 The rendered report favors plain-language descriptions over UCRF tag jargon —
 the audience is NBFC ops staff, not bureau specialists. The underlying issue
 objects stay tag-addressable; the report shows the tag only as a small
 debugging reference.
 
-Commercial input is an already-delimited UCRF submission file, not a
-workbook — the Excel front-end is the parallel ingestion track's
-deliverable; this wires the validation pipeline and the emit path.
+Commercial input is either an already-delimited UCRF submission (.txt) or
+a lender workbook (.xlsx) with its sheet-mapping YAML. A workbook is
+ingested, flattened to the same segment stream a decoded file yields, and
+encoded, so both inputs then share one validation and emit path; the
+workbook's own grouping findings (duplicate refs, orphan rows, the RS date
+gate) are reported ahead of the file findings. ``--layer`` names the
+reporting member's RBI regulatory layer, which the Annex VI score needs
+(Base-layer members are exempt from the wilful-defaulter attributes);
+without it the score is not computed rather than guessed.
 ``commercial emit`` re-emits in canonical form and refuses outright when any
 RECORD-severity issue is present: commercial issues are not yet attributable
 to individual borrowers, so unlike consumer emit there is no way to drop
@@ -50,7 +57,9 @@ from cecede.consumer.ingest import (
 )
 from cecede.consumer.serialize import emit_filename, serialize_file
 from cecede.commercial import emit as commercial
-from cecede.commercial.pipeline import validate_file
+from cecede.commercial import ingest as commercial_ingest
+from cecede.commercial.dqi import CommercialDQIScorer, group_borrower_blocks
+from cecede.commercial.pipeline import validate_file, validate_stream
 from cecede.commercial.segments import SEGMENT_SPECS
 from cecede.core import delimited_codec as codec
 from cecede.core.severity import Issue, Severity
@@ -88,20 +97,29 @@ def build_parser() -> argparse.ArgumentParser:
     commercial_parser = formats.add_parser("commercial", help="commercial (UCRF) format")
     commercial_commands = commercial_parser.add_subparsers(dest="command", required=True)
 
+    def commercial_common(sub: argparse.ArgumentParser) -> None:
+        sub.add_argument("input", help="UCRF submission file (.txt) or lender workbook (.xlsx)")
+        sub.add_argument("--mapping", "-m", help="sheet-mapping YAML; required for a workbook")
+        sub.add_argument(
+            "--layer",
+            choices=sorted(_LAYERS),
+            help="the reporting member's RBI regulatory layer; needed for the Annex VI score",
+        )
+
     c_validate = commercial_commands.add_parser(
-        "validate", help="validate a pipe-delimited UCRF submission file"
+        "validate", help="validate a UCRF submission or workbook and score it"
     )
-    c_validate.add_argument("input", help="UCRF submission file (.txt)")
+    commercial_common(c_validate)
     c_validate.set_defaults(func=run_commercial_validate)
 
     c_emit = commercial_commands.add_parser(
         "emit",
-        help="validate a UCRF submission and re-emit it in canonical form",
+        help="validate a UCRF submission or workbook and emit it in canonical form",
         description="Refuses to emit while any record-rejecting issue is present: "
         "commercial issues cannot yet be attributed to individual borrowers, so "
         "there is no way to drop only the offending records.",
     )
-    c_emit.add_argument("input", help="UCRF submission file (.txt)")
+    commercial_common(c_emit)
     c_emit.add_argument("--out", help="output file, or a directory to use the bureau naming convention (default: current directory)")
     c_emit.set_defaults(func=run_commercial_emit)
     return parser
@@ -188,18 +206,68 @@ def _commercial_file_rejecting(issues: list[Issue]) -> list[Issue]:
     ]
 
 
+_LAYERS = ("Base", "Middle", "Upper", "Top")
+_WORKBOOK_SUFFIXES = (".xlsx", ".xlsm")
+
+
+def _commercial_input(args) -> tuple[list[tuple[str, dict]] | None, list[Issue]]:
+    """The decoded segment stream and every finding, envelope first.
+
+    A .txt file goes through the full pipeline; if it cannot be decoded the
+    stream is None (the FILE_UNPARSEABLE finding says why). A workbook is
+    ingested through its mapping and flattened into the same stream shape,
+    then validated directly; its grouping findings come first."""
+    path = Path(args.input)
+    if path.suffix.lower() not in _WORKBOOK_SUFFIXES:
+        if args.mapping:
+            raise commercial_ingest.IngestError(
+                "--mapping applies only to a workbook (.xlsx); this input is "
+                "read as a delimited submission file."
+            )
+        data = path.read_bytes()
+        issues = validate_file(data)
+        try:
+            stream = codec.decode_file(data, SEGMENT_SPECS)
+        except codec.DelimitedCodecError:
+            stream = None
+        return stream, issues
+    if not args.mapping:
+        raise commercial_ingest.IngestError(
+            "a workbook needs its sheet-mapping YAML: pass --mapping."
+        )
+    config = commercial_ingest.load_mapping_config(args.mapping)
+    submission = commercial_ingest.ingest_workbook(path, config)
+    stream = commercial_ingest.flatten(submission)
+    return stream, list(submission.issues) + validate_stream(stream)
+
+
+def _print_commercial_dqi(stream, layer: str | None) -> None:
+    if layer is None:
+        print(
+            "Data quality score: not computed. Pass --layer "
+            f"{'|'.join(_LAYERS)} (the member's RBI regulatory layer)."
+        )
+        return
+    quality = CommercialDQIScorer(layer).score_batch(group_borrower_blocks(stream))
+    score = "n/a" if quality.batch_dqi is None else f"{quality.batch_dqi}"
+    print(
+        f"Batch DQI: {score}  ({quality.record_count} borrower(s), "
+        f"RBI Annex VI, {layer} layer)"
+    )
+
+
 def run_commercial_validate(args) -> int:
-    issues = validate_file(Path(args.input).read_bytes())
+    stream, issues = _commercial_input(args)
     _print_commercial_issues(issues)
     if _commercial_file_rejecting(issues):
         print("FILE REJECTED - the bureau would reject this whole file.")
         return 1
+    _print_commercial_dqi(stream, args.layer)
     return 0
 
 
 def run_commercial_emit(args) -> int:
-    data = Path(args.input).read_bytes()
-    issues = validate_file(data)
+    stream, issues = _commercial_input(args)
     _print_commercial_issues(issues)
     record_rejecting = [i for i in issues if i.severity is Severity.RECORD]
     if record_rejecting:
@@ -210,9 +278,8 @@ def run_commercial_emit(args) -> int:
         )
         return 1
     try:
-        # decode cannot fail here: validate_file just decoded this data
-        # without a FILE_UNPARSEABLE finding.
-        grouped = commercial.group_decoded(codec.decode_file(data, SEGMENT_SPECS))
+        # A stream exists here: an undecodable file carries a RECORD finding.
+        grouped = commercial.group_decoded(stream)
         emitted = commercial.emit_file(grouped)
     except (codec.DelimitedCodecError, commercial.EmitError) as exc:
         # e.g. an over-length value in a field no wired validator length-
@@ -234,6 +301,7 @@ def run_commercial_emit(args) -> int:
         f"Wrote {len(grouped.borrowers)} borrower(s) / {facilities} credit "
         f"facility(ies) in canonical form to {out}"
     )
+    _print_commercial_dqi(stream, args.layer)
     return 0
 
 
@@ -241,7 +309,7 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
         return args.func(args)
-    except (IngestError, FileNotFoundError) as exc:
+    except (IngestError, commercial_ingest.IngestError, FileNotFoundError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 
