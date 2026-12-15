@@ -22,10 +22,14 @@ from pathlib import Path
 
 from cecede.consumer.assemble import BatchResult, ValidationConfig, assemble_batch
 from cecede.consumer.dqi import (
+    ATTRIBUTE_LABELS,
+    DEMOGRAPHIC_ATTRIBUTES,
     TIER_CLEAN,
     TIER_FIELD,
     TIER_REJECTED,
     TIER_SEGMENT,
+    TRADE_ATTRIBUTES,
+    ConsumerBatchQuality,
     ConsumerDQIScorer,
 )
 from cecede.consumer.ingest import (
@@ -35,7 +39,6 @@ from cecede.consumer.ingest import (
     load_mapping_config,
 )
 from cecede.consumer.serialize import emit_filename, serialize_file
-from cecede.core.dqi import BatchQuality
 from cecede.core.severity import Severity
 
 _TIER_LABELS = {
@@ -68,7 +71,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _run_batch(args) -> tuple[BatchResult, BatchQuality]:
+def _run_batch(args) -> tuple[BatchResult, ConsumerBatchQuality]:
     config = load_mapping_config(args.mapping)
     records = ingest_excel(args.input, config)
     header = header_from_config(config, date_reported=args.date_reported)
@@ -77,7 +80,7 @@ def _run_batch(args) -> tuple[BatchResult, BatchQuality]:
     return batch, quality
 
 
-def _print_summary(batch: BatchResult, quality: BatchQuality) -> None:
+def _print_summary(batch: BatchResult, quality: ConsumerBatchQuality) -> None:
     if batch.file_rejected:
         print("FILE REJECTED - the header is invalid:")
         for issue in batch.header_issues:
@@ -87,6 +90,8 @@ def _print_summary(batch: BatchResult, quality: BatchQuality) -> None:
     print(f"Records processed: {quality.record_count}")
     dqi = f"{quality.batch_dqi}" if quality.batch_dqi is not None else "n/a (no records survived)"
     print(f"Batch DQI: {dqi}")
+    if quality.batch_dqi is not None:
+        print(f"  Demographics: {quality.demographics_dqi}  Trade data: {quality.trade_dqi}  (RBI Annex V)")
     for tier in (TIER_CLEAN, TIER_FIELD, TIER_SEGMENT, TIER_REJECTED):
         count = quality.tier_counts.get(tier, 0)
         print(f"  {_TIER_LABELS[tier]}: {count} ({percentages.get(tier, 0.0)}%)")
@@ -157,7 +162,7 @@ def _tile(value, label) -> str:
     return f'<div class="tile"><div class="value">{html.escape(str(value))}</div><div class="label">{html.escape(label)}</div></div>'
 
 
-def render_html_report(batch: BatchResult, quality: BatchQuality) -> str:
+def render_html_report(batch: BatchResult, quality: ConsumerBatchQuality) -> str:
     parts = [f"<style>{_STYLE}</style>", "<h1>CECEde validation report</h1>"]
 
     if batch.file_rejected:
@@ -173,6 +178,25 @@ def render_html_report(batch: BatchResult, quality: BatchQuality) -> str:
     parts.append(_tile(quality.tier_counts.get(TIER_REJECTED, 0), "rejected"))
     parts.append(_tile(dqi, "batch DQI (0-100)"))
     parts.append("</div>")
+
+    if quality.batch_dqi is not None:
+        def dqi_rows(keys):
+            return "".join(
+                f"<tr><td>{html.escape(ATTRIBUTE_LABELS[key])}</td>"
+                f"<td>{quality.attribute_pass_rates[key]}%</td></tr>"
+                for key in keys
+            )
+        parts.append(
+            "<h2>Data quality score (RBI Annex V)</h2>"
+            f"<p>Demographics {quality.demographics_dqi} and trade data {quality.trade_dqi}; "
+            "the batch DQI is their average. Each line below is worth 20 points in its half, "
+            "earned by the share of submitted records that meet it.</p>"
+            "<table><tr><th>Demographics</th><th>Records meeting it</th></tr>"
+            + dqi_rows(DEMOGRAPHIC_ATTRIBUTES)
+            + "<tr><th>Trade data</th><th>Records meeting it</th></tr>"
+            + dqi_rows(TRADE_ATTRIBUTES)
+            + "</table>"
+        )
 
     percentages = quality.tier_percentages()
     rows = "".join(

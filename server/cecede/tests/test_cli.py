@@ -44,6 +44,17 @@ class TestValidate:
         assert "CECEde validation report" in html
         assert "every record is clean" in html
 
+    def test_annex_v_breakdown_in_summary_and_report(self, tmp_path, capsys):
+        book = write_workbook(tmp_path / "loans.xlsx", list(FULL_COLUMNS), [FULL_ROW])
+        config = write_config(tmp_path)
+        report = tmp_path / "report.html"
+        assert main(["consumer", "validate", str(book), "--mapping", str(config), "--report", str(report)]) == 0
+        out = capsys.readouterr().out
+        assert "Demographics:" in out and "Trade data:" in out and "Annex V" in out
+        html = report.read_text(encoding="utf-8")
+        assert "Data quality score (RBI Annex V)" in html
+        assert "Identifier (PAN / Voter ID / UID)" in html
+
     def test_rejected_record_appears_in_plain_language(self, tmp_path, capsys):
         book = write_workbook(tmp_path / "loans.xlsx", list(FULL_COLUMNS), [FULL_ROW, rejected_row()])
         config = write_config(tmp_path)
