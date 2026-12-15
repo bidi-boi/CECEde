@@ -22,8 +22,8 @@ from cecede.core.delimited_codec import (
 )
 
 FIXTURE = (
-    Path(__file__).resolve().parent.parent
-    / "commercial" / "tests" / "fixtures" / "sample_submission.txt"
+    Path(__file__).resolve().parents[3]
+    / "fixtures" / "commercial_sample.txt"
 )
 
 T = FieldType.TEXT

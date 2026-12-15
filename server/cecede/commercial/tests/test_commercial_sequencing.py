@@ -9,7 +9,7 @@ from cecede.commercial import sequencing as sq
 from cecede.core import delimited_codec as codec
 from cecede.core.severity import Severity
 
-FIXTURE = Path(__file__).resolve().parent / "fixtures" / "sample_submission.txt"
+FIXTURE = Path(__file__).resolve().parents[4] / "fixtures" / "commercial_sample.txt"
 
 
 def fixture_decoded():

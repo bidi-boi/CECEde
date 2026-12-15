@@ -1,0 +1,5 @@
+# UCRF/TUDF sample fixtures are wire-format data, not source text: the
+# bureau format mandates literal \r\n segment terminators. Treat as binary
+# so git never applies line-ending conversion (core.autocrlf or otherwise)
+# on any platform — the committed bytes are the bytes every checkout gets.
+fixtures/*.txt -text
