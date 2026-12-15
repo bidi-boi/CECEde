@@ -128,10 +128,13 @@ def clean_commercial_file(**borrower_overrides) -> bytes:
 class TestCommercialValidate:
     def test_golden_sample_processes_with_its_pinned_issues(self, capsys):
         # The real sample's envelope is clean, so the file processes (exit
-        # 0) while all 21 pinned findings are reported with tag references.
+        # 0) while all 22 pinned findings are reported with tag references.
+        # 22, not 21: the GS extra-delimiter defect was always there but only
+        # surfaced once the state catalogue (8.6, commercial-dqi) landed —
+        # see test_commercial_pipeline.py's GS29_INVALID_CODE finding.
         assert main(["commercial", "validate", str(COMMERCIAL_FIXTURE)]) == 0
         out = capsys.readouterr().out
-        assert "Issues found: 21" in out
+        assert "Issues found: 22" in out
         assert "RS.13" in out and "_DATE_LENGTH" in out
         assert "FILE REJECTED" not in out
 

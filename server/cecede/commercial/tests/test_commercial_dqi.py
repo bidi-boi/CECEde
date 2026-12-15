@@ -23,7 +23,7 @@ from cecede.commercial.dqi import (
 from cecede.commercial.segments import SEGMENT_SPECS
 from cecede.core import delimited_codec as codec
 
-FIXTURE = Path(__file__).resolve().parent / "fixtures" / "sample_submission.txt"
+FIXTURE = Path(__file__).resolve().parents[4] / "fixtures" / "commercial_sample.txt"
 
 
 def clean_bs(**overrides):
