@@ -5,10 +5,8 @@ package there are no dataclass models here: delimited decoding already yields
 plain name -> value dicts, and nothing about the framing needs a second
 representation to serialize from.
 
-CD (Dishonour of Cheques) is deliberately absent: its remaining fields are
-unread against the source (build instruction) — add it per brief Section 4.8
-once confirmed. The sequencing grammar (Table 2, brief Section 2) belongs to
-sequencing.py, not here.
+The sequencing grammar (Table 2, brief Section 2) belongs to sequencing.py,
+not here.
 """
 
 from __future__ import annotations
@@ -279,6 +277,24 @@ SS_SPEC = SegmentSpec(
     ),
 )
 
+# 4.8 CD — Dishonour of Cheques (when-available sub-segment of CR,
+# repeatable; source §7.8). Only cheques dishonoured due to Insufficient
+# Funds or Closed Accounts are reportable. Field 6 is conditional: to be
+# provided only when a single cheque was dishonoured.
+CD_SPEC = SegmentSpec(
+    identifier="CD",
+    fields=(
+        FieldSpec("segment_identifier", T, 2, REQ),
+        FieldSpec("date_of_dishonour", D, 8, REQ),
+        FieldSpec("amount", N, 20, REQ),
+        FieldSpec("instrument_cheque_number", T, 30, REQ),
+        FieldSpec("number_of_times_dishonoured", N, 10, REQ),
+        FieldSpec("cheque_issue_date", D, 8, COND),
+        FieldSpec("reason_for_dishonour", T, 2, REQ),    # catalogue 8.21
+        FieldSpec("filler", T, 18, WA),                  # leave blank
+    ),
+)
+
 # 4.9 TS — File Closure (terminal, exactly 1/file). Declared counts must
 # equal the file's actual BS/CR counts — a pre-flight envelope check
 # (brief Section 3), not per-record validation.
@@ -302,8 +318,8 @@ SEGMENT_SPECS: dict[str, SegmentSpec] = {
         CR_SPEC,
         GS_SPEC,
         SS_SPEC,
+        CD_SPEC,
         TS_SPEC,
-        # CD deliberately absent — see module docstring.
     )
 }
 
@@ -311,5 +327,6 @@ SEGMENT_SPECS: dict[str, SegmentSpec] = {
 # the segment identifier). Pinned so a dropped/duplicated transcription line
 # fails loudly.
 DECLARED_FIELD_COUNTS = {
-    "HD": 7, "BS": 27, "AS": 17, "RS": 39, "CR": 45, "GS": 38, "SS": 7, "TS": 4,
+    "HD": 7, "BS": 27, "AS": 17, "RS": 39, "CR": 45, "GS": 38, "SS": 7,
+    "CD": 8, "TS": 4,
 }
