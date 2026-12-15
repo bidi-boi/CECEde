@@ -139,10 +139,14 @@ def clean_commercial_file(**borrower_overrides) -> bytes:
 class TestCommercialValidate:
     def test_golden_sample_processes_with_its_pinned_issues(self, capsys):
         # The real sample's envelope is clean, so the file processes (exit
-        # 0) while all 21 pinned findings are reported with tag references.
+        # 0) while all 22 pinned findings are reported with tag references.
+        # The 22nd is GS.29: the sample's guarantor address is shifted one
+        # column, so 'THRISSUR' sits in State. The state catalogue
+        # validator (commercial-dqi) catches it; emit's branch predates it.
         assert main(["commercial", "validate", str(COMMERCIAL_FIXTURE)]) == 0
         out = capsys.readouterr().out
-        assert "Issues found: 21" in out
+        assert "Issues found: 22" in out
+        assert "GS29_INVALID_CODE" in out
         assert "RS.13" in out and "_DATE_LENGTH" in out
         assert "FILE REJECTED" not in out
 
