@@ -1,0 +1,6 @@
+# Commercial UCRF (TUDF) files end every segment with CRLF, and the codec
+# rejects a file without it. Pin the line ending so these fixtures check out
+# byte-identical on Windows, Linux and macOS (on Linux they used to check out
+# with LF, which failed 29 golden tests there).
+fixtures/commercial_sample.txt text eol=crlf
+server/cecede/commercial/tests/fixtures/*.txt text eol=crlf
