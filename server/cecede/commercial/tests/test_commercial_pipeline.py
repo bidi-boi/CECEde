@@ -6,9 +6,9 @@ visible to the pipeline: CR line 6's field shift (its account status lands
 in the status-date slot and fails the date rule) and, since Sprint 3's RS
 type branch, the RS dropped-fields defect (the GOPI line stops after its
 mobile number, so its decoded State/UT and Pin Code are blank — required
-for a resident individual). The GS extra-delimiter defect still hides: it
-only mis-aligns the When-Available address block, so it surfaces once the
-state catalogue (8.6 stub) is built and reads 'THRISSUR' in the state slot.
+for a resident individual). The third — the GS extra-delimiter defect —
+surfaced exactly as predicted when the state catalogue (8.6) was built:
+the mis-aligned address block puts 'THRISSUR' in the state slot.
 """
 
 from collections import Counter
@@ -42,6 +42,9 @@ class TestFixtureEndToEnd:
             # Related Type is 2 (resident individual)
             "RS31_REQUIRED_FOR_TYPE": 1,
             "RS32_REQUIRED_FOR_TYPE": 1,
+            # the GS extra-delimiter defect, caught by the 8.6 catalogue:
+            # the shifted address block leaves 'THRISSUR' in the state slot
+            "GS29_INVALID_CODE": 1,
         }
 
     def test_envelope_is_clean(self):
@@ -50,12 +53,15 @@ class TestFixtureEndToEnd:
         assert [i for i in issues if i.segment in ("FILE", "TS")] == []
 
     def test_no_catalogue_or_gate_cluster_findings(self):
-        # Every confirmed catalogue value in the sample is valid, both
-        # facilities are annexure/gate-clean, and every individual RS/GS
-        # party carries a PAN, so neither six-way ID cluster fires — the
-        # type branch's two findings are the only cluster output.
+        # Except for the shifted GS state slot, every confirmed catalogue
+        # value in the sample is valid, both facilities are annexure/gate-
+        # clean, and every individual RS/GS party carries a PAN, so neither
+        # six-way ID cluster fires — the type branch's two findings are the
+        # only cluster output.
         issues = pipeline.validate_file(FIXTURE.read_bytes())
-        assert [i for i in issues if i.code.endswith("_INVALID_CODE")] == []
+        assert [i.code for i in issues if i.code.endswith("_INVALID_CODE")] == [
+            "GS29_INVALID_CODE"
+        ]
         assert [i for i in issues if "ANNEXURE" in i.code or "_WITH_" in i.code] == []
         assert [i for i in issues if i.code.endswith("_ID_REQUIRED")] == []
 
@@ -64,7 +70,9 @@ class TestFixtureEndToEnd:
         for issue in issues:
             expected = (
                 Severity.FIELD
-                if "PAN" in issue.code or "REQUIRED_FOR_TYPE" in issue.code
+                if "PAN" in issue.code
+                or "REQUIRED_FOR_TYPE" in issue.code
+                or "INVALID_CODE" in issue.code
                 else Severity.RECORD
             )
             assert issue.severity is expected
