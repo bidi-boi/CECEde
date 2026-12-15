@@ -32,10 +32,9 @@ class TestSchemaShape:
     def test_field_counts_match_the_brief(self, identifier, count):
         assert len(seg.SEGMENT_SPECS[identifier].fields) == count
 
-    def test_exactly_the_nine_built_segments(self):
-        # Every segment in Table 2's grammar, CD included (source §7.8).
+    def test_exactly_the_nine_table_1_segments(self):
         assert set(seg.SEGMENT_SPECS) == {
-            "HD", "BS", "AS", "RS", "CR", "GS", "SS", "CD", "TS"
+            "HD", "BS", "AS", "RS", "CR", "GS", "SS", "CD", "TS",
         }
 
     @pytest.mark.parametrize("identifier", sorted(seg.DECLARED_FIELD_COUNTS))
@@ -106,6 +105,26 @@ class TestSchemaShape:
         # description's name (GS already has a ckyc at field 23).
         assert seg.GS_SPEC.field_number("udyam_registration_number") == 38
         assert seg.GS_SPEC.field_number("ckyc") == 23
+
+    def test_cd_pinned_verbatim_against_source_7_8(self):
+        # Built from spec text alone — the sample has zero CD coverage, and
+        # that absence must not read as "optional to implement" (emit brief,
+        # open item 4). Every column of the Section 7.8 table is pinned.
+        assert [
+            (f.name, f.field_type, f.length, f.requirement)
+            for f in seg.CD_SPEC.fields
+        ] == [
+            ("segment_identifier", FieldType.TEXT, 2, Requirement.REQUIRED),
+            ("date_of_dishonour", FieldType.DATE, 8, Requirement.REQUIRED),
+            ("amount", FieldType.NUMERIC, 20, Requirement.REQUIRED),
+            ("instrument_cheque_number", FieldType.TEXT, 30, Requirement.REQUIRED),
+            ("number_of_times_dishonoured", FieldType.NUMERIC, 10, Requirement.REQUIRED),
+            # "To be provided only in case of single cheque dishonoured"
+            ("cheque_issue_date", FieldType.DATE, 8, Requirement.CONDITIONAL),
+            ("reason_for_dishonour", FieldType.TEXT, 2, Requirement.REQUIRED),
+            ("filler", FieldType.TEXT, 18, Requirement.WHEN_AVAILABLE),
+        ]
+        assert seg.CD_SPEC.field_number("reason_for_dishonour") == 7
 
     def test_key_field_numbers_match_the_brief_tables(self):
         # Spot-pin the positions the validators and clusters will address.
