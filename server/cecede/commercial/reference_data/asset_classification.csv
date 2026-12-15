@@ -1,0 +1,12 @@
+code,name
+0001,Standard
+0002,Sub-standard
+0004,Loss
+0006,SMA 0 – Principal or interest payment not overdue for more than 30 days but account showing signs of incipient stress.
+0007,SMA 1 – Principal or interest payment overdue between 31-60 days
+0008,"SMA 2 – Principal or interest payment overdue between 61 – 90 days, and NA (Not applicable)"
+0009,Doubtful -1
+0010,Doubtful -2
+0011,Doubtful -3
+0012,Non-Performing Assets (NPA)
+0013,ARC Loan (refer Annex. B for validations)

@@ -4,18 +4,21 @@ Same discipline as :mod:`cecede.reference_data`: every table is a CSV
 transcription loaded once per process, and nothing elsewhere in the codebase
 may hardcode a catalogue code.
 
-Only the catalogues confirmed in the brief are transcribed here: Legal
+Transcribed and verified directly against the source document: Legal
 Constitution (8.2), Business Category (8.3), Business/Industry Type (8.4),
-Location Type (8.5) and Type of Relationship (8.7) — plus the two annexure
-rule tables (Annexure B's ARC rules and Annexure D's Legal Constitution x
-Relationship validity matrix), both verified directly against the source
-document. Every other catalogue —
-State (8.6), Currency (8.8), Credit Type (8.9), Asset Classification/DPD
-(8.10), Account Status (8.11), Suit Filed Status (8.12), Transaction Type
-(8.13), Security Type/Classification (8.14/8.15), Country (8.16), coverage
-and frequency tables (8.17-8.19), Assessment Agency (8.20), Reason for
-Dishonour (8.21) — is deliberately absent until read directly against the
-source. Do NOT add one from memory (brief Section 10).
+Location Type (8.5), State (8.6), Type of Relationship (8.7), Credit Type
+(8.9), the enum half of Asset Classification/DPD (8.10 — its ``1nnn``
+days-past-due arm is an encoding, owned by :mod:`cecede.commercial.
+dpd_encoding`, not a lookup row), Account Status (8.11) and Suit Filed
+Status (8.12) — plus the two annexure rule tables (Annexure B's ARC rules
+and Annexure D's Legal Constitution x Relationship validity matrix).
+8.10's transcription keeps the source's own gaps: codes 0003 and 0005 do
+not exist in its table and were not filled in. Every other catalogue —
+Currency (8.8), Transaction Type (8.13), Security Type/Classification
+(8.14/8.15), Country (8.16), coverage and frequency tables (8.17-8.19),
+Assessment Agency (8.20), Reason for Dishonour (8.21) — is deliberately
+absent until read directly against the source. Do NOT add one from memory
+(brief Section 10).
 """
 
 from __future__ import annotations
@@ -63,9 +66,41 @@ def location_types() -> Mapping[str, str]:
 
 
 @lru_cache(maxsize=1)
+def states() -> Mapping[str, str]:
+    """Catalogue 8.6: State/Union Territory code -> name (36 codes)."""
+    return _code_table("state.csv")
+
+
+@lru_cache(maxsize=1)
 def relationship_types() -> Mapping[str, str]:
     """Catalogue 8.7: Type of Relationship code -> name (14 codes)."""
     return _code_table("relationship_type.csv")
+
+
+@lru_cache(maxsize=1)
+def credit_types() -> Mapping[str, str]:
+    """Catalogue 8.9: Credit Type code -> name (59 codes)."""
+    return _code_table("credit_type.csv")
+
+
+@lru_cache(maxsize=1)
+def asset_classifications() -> Mapping[str, str]:
+    """Catalogue 8.10, enum arm only: Asset Classification code -> name
+    (11 codes; the source table has no 0003 or 0005). ``1nnn`` DPD values
+    are valid too but are an encoding — see ``dpd_encoding.py``."""
+    return _code_table("asset_classification.csv")
+
+
+@lru_cache(maxsize=1)
+def account_statuses() -> Mapping[str, str]:
+    """Catalogue 8.11: Account Status code -> name (12 codes)."""
+    return _code_table("account_status.csv")
+
+
+@lru_cache(maxsize=1)
+def suit_filed_statuses() -> Mapping[str, str]:
+    """Catalogue 8.12: Suit Filed Status code -> name (6 codes)."""
+    return _code_table("suit_filed_status.csv")
 
 
 @lru_cache(maxsize=1)

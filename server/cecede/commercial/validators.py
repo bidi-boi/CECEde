@@ -5,14 +5,15 @@ Pure functions, same contract as the consumer package: raw string values in,
 problems, no I/O. ``Issue.field_tag`` carries the field's 2-digit position
 in its segment table (commercial fields have positions, not TLV tags).
 
-Scope, per the build instruction: only the catalogues confirmed verbatim in
-the brief are enforced — Legal Constitution (8.2), Business Category (8.3),
-Business/Industry Type (8.4), Location Type (8.5), Type of Relationship
-(8.7) — plus two catalogue-free format rules: the DDMMYYYY date rule (brief
-Section 3) and PAN structure. Every validator whose catalogue has not been read
-directly against the source is an explicit ``NotImplementedError`` stub
-below: the schema slot exists, the codes do not — do NOT guess them
-(brief Section 10).
+Scope: only catalogues read directly against the source are enforced —
+Legal Constitution (8.2), Business Category (8.3), Business/Industry Type
+(8.4), Location Type (8.5), State (8.6), Type of Relationship (8.7),
+Credit Type (8.9), Asset Classification/DPD (8.10, via dpd_encoding),
+Account Status (8.11), Suit Filed Status (8.12) — plus two catalogue-free
+format rules: the DDMMYYYY date rule (brief Section 3) and PAN structure.
+Every validator whose catalogue has not been read directly against the
+source is an explicit ``NotImplementedError`` stub below: the schema slot
+exists, the codes do not — do NOT guess them (brief Section 10).
 
 Severities: the commercial source has no per-field Failure column (unlike
 consumer's Section 3 tables). Invalid dates reject the record — Section 3's
@@ -29,6 +30,7 @@ import re
 from datetime import datetime
 from typing import Mapping
 
+from cecede.commercial import dpd_encoding
 from cecede.commercial import reference_data as rd
 from cecede.core.delimited_codec import FieldType, SegmentSpec
 from cecede.core.severity import Issue, Severity
@@ -129,7 +131,7 @@ def validate_pan(
 
 
 # --------------------------------------------------------------------------
-# Confirmed catalogues (brief Section 6: 8.2, 8.3, 8.4, 8.5, 8.7)
+# Confirmed catalogues (8.2-8.7, 8.9-8.12 — all read from the source)
 # --------------------------------------------------------------------------
 
 
@@ -216,9 +218,11 @@ def _todo(catalogue: str, what: str) -> list[Issue]:
 def validate_state_ut(
     value: str | None, segment: str = "AS", field_number: int = 9
 ) -> list[Issue]:
-    """TODO: catalogue 8.6 — 36 India-only codes, numbered differently from
-    consumer's Appendix B; the brief describes but does not enumerate them."""
-    return _todo("8.6", "State/Union Territory")
+    """Catalogue 8.6 (AS.9; also RS.31 and GS.29 — pass their positions).
+    36 India-only codes, numbered differently from consumer's Appendix B."""
+    return _validate_catalogue(
+        value, rd.states(), "State/Union Territory", segment, field_number
+    )
 
 
 def validate_currency_code(
@@ -232,32 +236,48 @@ def validate_currency_code(
 def validate_credit_type(
     value: str | None, segment: str = "CR", field_number: int = 7
 ) -> list[Issue]:
-    """TODO: catalogue 8.9 — the brief's list is intentionally abbreviated;
-    transcribe the full ~50-row table from the source."""
-    return _todo("8.9", "Credit Type")
+    """Catalogue 8.9 (CR.7), all 59 codes as printed — including 9015,
+    which the source itself marks NOT TO BE USED for loan reporting; that
+    usage warning is not a validity rule and is not enforced here."""
+    return _validate_catalogue(
+        value, rd.credit_types(), "Credit Type", segment, field_number
+    )
 
 
 def validate_asset_classification_dpd(
     value: str | None, segment: str = "CR", field_number: int = 15
 ) -> list[Issue]:
-    """TODO: catalogue 8.10 — hybrid enum + integer-DPD encoding; belongs to
-    dpd_encoding.py (build order item 4), not a static lookup."""
-    return _todo("8.10", "Asset Classification/DPD")
+    """Catalogue 8.10 (CR.15) via dpd_encoding — valid on either arm:
+    a named asset class or a 1nnn days-past-due value."""
+    if value is None or dpd_encoding.is_valid(value):
+        return []
+    return [
+        _issue(
+            FIELD, segment, field_number, "INVALID_CODE",
+            f"'{value}' is not a valid Asset Classification/DPD value: "
+            "expected a catalogue 8.10 asset class or 1nnn days past due.",
+        )
+    ]
 
 
 def validate_account_status(
     value: str | None, segment: str = "CR", field_number: int = 26
 ) -> list[Issue]:
-    """TODO: catalogue 8.11 (statuses 10/11 additionally trigger Annexure B
-    cluster rules)."""
-    return _todo("8.11", "Account Status")
+    """Catalogue 8.11 (CR.26). Statuses 10/11 additionally trigger the
+    Annexure B cluster rules — those live in clusters.py, not here."""
+    return _validate_catalogue(
+        value, rd.account_statuses(), "Account Status", segment, field_number
+    )
 
 
 def validate_suit_filed_status(
     value: str | None, segment: str = "CR", field_number: int = 37
 ) -> list[Issue]:
-    """TODO: catalogue 8.12 (non-'00' values gate CR.38-40 as a cluster)."""
-    return _todo("8.12", "Suit Filed Status")
+    """Catalogue 8.12 (CR.37). Non-'00' values gating CR.38-40 is the
+    suit-filed cluster's rule, not a code-validity rule."""
+    return _validate_catalogue(
+        value, rd.suit_filed_statuses(), "Suit Filed Status", segment, field_number
+    )
 
 
 def validate_transaction_type_code(
