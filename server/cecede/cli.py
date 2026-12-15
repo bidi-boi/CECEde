@@ -1,15 +1,25 @@
-"""CLI harness (build step 10).
+"""CLI harness (consumer: build step 10; commercial: emit session step 3).
 
-    python -m cecede consumer validate loans.xlsx --mapping lender.yaml --report report.html
-    python -m cecede consumer emit     loans.xlsx --mapping lender.yaml --out submissions/
+    python -m cecede consumer   validate loans.xlsx --mapping lender.yaml --report report.html
+    python -m cecede consumer   emit     loans.xlsx --mapping lender.yaml --out submissions/
+    python -m cecede commercial validate submission.txt
+    python -m cecede commercial emit     submission.txt --out submissions/
 
 The rendered report favors plain-language descriptions over UCRF tag jargon —
 the audience is NBFC ops staff, not bureau specialists. The underlying issue
 objects stay tag-addressable; the report shows the tag only as a small
 debugging reference.
 
-Exit codes: 0 = processed; 1 = the file envelope (header) is invalid and the
-bureau would reject the whole file; 2 = usage error (argparse).
+Commercial input is an already-delimited UCRF submission file, not a
+workbook — the Excel front-end is the parallel ingestion track's
+deliverable; this wires the validation pipeline and the emit path.
+``commercial emit`` re-emits in canonical form and refuses outright when any
+RECORD-severity issue is present: commercial issues are not yet attributable
+to individual borrowers, so unlike consumer emit there is no way to drop
+just the offending records.
+
+Exit codes: 0 = processed; 1 = the file (envelope) is invalid and the bureau
+would reject it whole, or emit refused/failed; 2 = usage error (argparse).
 """
 
 from __future__ import annotations
@@ -35,8 +45,12 @@ from cecede.consumer.ingest import (
     load_mapping_config,
 )
 from cecede.consumer.serialize import emit_filename, serialize_file
+from cecede.commercial import emit as commercial
+from cecede.commercial.pipeline import validate_file
+from cecede.commercial.segments import SEGMENT_SPECS
+from cecede.core import delimited_codec as codec
 from cecede.core.dqi import BatchQuality
-from cecede.core.severity import Severity
+from cecede.core.severity import Issue, Severity
 
 _TIER_LABELS = {
     TIER_CLEAN: "Clean",
@@ -61,10 +75,32 @@ def build_parser() -> argparse.ArgumentParser:
     validate = commands.add_parser("validate", help="validate a workbook and produce a quality report")
     common(validate)
     validate.add_argument("--report", help="write an HTML report to this path")
+    validate.set_defaults(func=run_validate)
 
     emit = commands.add_parser("emit", help="validate and serialize accepted records to a TUDF file")
     common(emit)
     emit.add_argument("--out", help="output file, or a directory to use the bureau naming convention (default: current directory)")
+    emit.set_defaults(func=run_emit)
+
+    commercial_parser = formats.add_parser("commercial", help="commercial (UCRF) format")
+    commercial_commands = commercial_parser.add_subparsers(dest="command", required=True)
+
+    c_validate = commercial_commands.add_parser(
+        "validate", help="validate a pipe-delimited UCRF submission file"
+    )
+    c_validate.add_argument("input", help="UCRF submission file (.txt)")
+    c_validate.set_defaults(func=run_commercial_validate)
+
+    c_emit = commercial_commands.add_parser(
+        "emit",
+        help="validate a UCRF submission and re-emit it in canonical form",
+        description="Refuses to emit while any record-rejecting issue is present: "
+        "commercial issues cannot yet be attributed to individual borrowers, so "
+        "there is no way to drop only the offending records.",
+    )
+    c_emit.add_argument("input", help="UCRF submission file (.txt)")
+    c_emit.add_argument("--out", help="output file, or a directory to use the bureau naming convention (default: current directory)")
+    c_emit.set_defaults(func=run_commercial_emit)
     return parser
 
 
@@ -118,10 +154,88 @@ def run_emit(args) -> int:
     return 0
 
 
+# ---------------------------------------------------------------------------
+# Commercial (UCRF)
+# ---------------------------------------------------------------------------
+
+
+def _print_commercial_issues(issues: list[Issue]) -> None:
+    if not issues:
+        print("No issues found.")
+        return
+    print(f"Issues found: {len(issues)}")
+    for issue in issues:
+        label, _ = _SEVERITY_LABELS[issue.severity]
+        tag = f"{issue.segment}.{issue.field_tag}" if issue.field_tag else issue.segment
+        # ASCII-only console output: the fancy separator the HTML report
+        # uses becomes mojibake under Windows console code pages.
+        print(f"  - [{label}] {issue.message} ({tag} {issue.code})")
+
+
+def _commercial_file_rejecting(issues: list[Issue]) -> list[Issue]:
+    """Findings that reject the whole file (source Section 6): a framing
+    failure, an illegal Table 2 sequence, or TS count problems — all carried
+    on the FILE/TS pseudo-segments at RECORD severity."""
+    return [
+        i
+        for i in issues
+        if i.severity is Severity.RECORD and i.segment in ("FILE", "TS")
+    ]
+
+
+def run_commercial_validate(args) -> int:
+    issues = validate_file(Path(args.input).read_bytes())
+    _print_commercial_issues(issues)
+    if _commercial_file_rejecting(issues):
+        print("FILE REJECTED - the bureau would reject this whole file.")
+        return 1
+    return 0
+
+
+def run_commercial_emit(args) -> int:
+    data = Path(args.input).read_bytes()
+    issues = validate_file(data)
+    _print_commercial_issues(issues)
+    record_rejecting = [i for i in issues if i.severity is Severity.RECORD]
+    if record_rejecting:
+        print(
+            f"EMIT REFUSED - {len(record_rejecting)} record-rejecting issue(s) "
+            "present, and commercial issues cannot yet be attributed to "
+            "individual borrowers to drop them. Fix the data and rerun."
+        )
+        return 1
+    try:
+        # decode cannot fail here: validate_file just decoded this data
+        # without a FILE_UNPARSEABLE finding.
+        grouped = commercial.group_decoded(codec.decode_file(data, SEGMENT_SPECS))
+        emitted = commercial.emit_file(grouped)
+    except (codec.DelimitedCodecError, commercial.EmitError) as exc:
+        # e.g. an over-length value in a field no wired validator length-
+        # checks: the ordinary encode gate refuses it.
+        print(f"Error: cannot emit - {exc}", file=sys.stderr)
+        return 1
+    out = Path(args.out) if args.out else Path.cwd()
+    if out.is_dir():
+        hd = grouped.hd
+        out = out / commercial.emit_filename(
+            hd.get("member_id") or "MEMBER",
+            hd.get("date_of_creation_and_certification")
+            or f"{datetime.now():%d%m%Y}",
+            datetime.now(),
+        )
+    out.write_bytes(emitted)
+    facilities = sum(len(b.facilities) for b in grouped.borrowers)
+    print(
+        f"Wrote {len(grouped.borrowers)} borrower(s) / {facilities} credit "
+        f"facility(ies) in canonical form to {out}"
+    )
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     try:
-        return {"validate": run_validate, "emit": run_emit}[args.command](args)
+        return args.func(args)
     except (IngestError, FileNotFoundError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1

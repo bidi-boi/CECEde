@@ -150,6 +150,43 @@ class TestSyntheticFiles:
         issues = pipeline.validate_file(data)
         assert "SEQ_INVALID_TRANSITION" in [i.code for i in issues]
 
+    @staticmethod
+    def cd_values(**overrides):
+        # Spec-text values (source 7.8): the sample never exercises CD, so
+        # these are hand-built. cheque_issue_date stays blank — it is
+        # conditional on a single dishonoured cheque, and this one bounced
+        # twice.
+        values = {
+            "date_of_dishonour": "15012026",
+            "amount": "50000",
+            "instrument_cheque_number": "123456",
+            "number_of_times_dishonoured": "2",
+            "reason_for_dishonour": "01",
+        }
+        values.update(overrides)
+        return values
+
+    def cd_file(self, **overrides) -> bytes:
+        lines = codec.split_segment_lines(self.clean_file())
+        lines.insert(-1, codec.encode_segment(seg.CD_SPEC, self.cd_values(**overrides)))
+        return codec.encode_file(lines)
+
+    def test_cd_bearing_file_is_clean(self):
+        # CR -> CD -> TS is Table 2-legal and a well-formed CD raises nothing.
+        assert pipeline.validate_file(self.cd_file()) == []
+
+    def test_cd_dates_flow_through_the_generic_date_rule(self):
+        # The file-wide 9-char-date defect, applied to a CD: caught by the
+        # same generic DDMMYYYY rule as every other segment — no CD-specific
+        # handling anywhere. The dirty line is spliced in raw (as a member
+        # file would carry it): the encoder itself refuses over-length
+        # values, so it cannot be used to manufacture one.
+        lines = codec.split_segment_lines(self.clean_file())
+        lines.insert(-1, "CD|150120266|50000|123456|2||01|")
+        issues = pipeline.validate_file(codec.encode_file(lines))
+        assert [i.code for i in issues] == ["CD02_DATE_LENGTH"]
+        assert issues[0].severity is Severity.RECORD
+
     def test_annexure_violations_travel_through_the_pipeline(self):
         # Turn the facility into a non-compliant status-10 (Sold to ARC):
         # balance nonzero, DPD not 1000, no status date; the relationship

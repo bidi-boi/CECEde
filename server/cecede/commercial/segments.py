@@ -5,7 +5,10 @@ package there are no dataclass models here: delimited decoding already yields
 plain name -> value dicts, and nothing about the framing needs a second
 representation to serialize from.
 
-The sequencing grammar (Table 2, brief Section 2) belongs to sequencing.py,
+All nine Table 1 segments are present. CD, deferred through Sprint 3, is
+transcribed from source Section 7.8 (read in full for the emit build; the
+sample exercises it nowhere, so its tests are spec-text-only). The
+sequencing grammar (Table 2, brief Section 2) belongs to sequencing.py,
 not here.
 """
 
@@ -277,21 +280,22 @@ SS_SPEC = SegmentSpec(
     ),
 )
 
-# 4.8 CD — Dishonour of Cheques (when-available sub-segment of CR,
-# repeatable; source §7.8). Only cheques dishonoured due to Insufficient
-# Funds or Closed Accounts are reportable. Field 6 is conditional: to be
-# provided only when a single cheque was dishonoured.
+# 4.8 CD — Dishonour of Cheques (when-available sub-segment of CR, repeatable).
+# Only cheques dishonoured for Insufficient Funds or Closed Accounts are
+# reportable per the segment description — yet catalogue 8.21 defines a single
+# code ('01' Insufficient Funds). That gap lives with the catalogue validator
+# stub, not here.
 CD_SPEC = SegmentSpec(
     identifier="CD",
     fields=(
         FieldSpec("segment_identifier", T, 2, REQ),
-        FieldSpec("date_of_dishonour", D, 8, REQ),
+        FieldSpec("date_of_dishonour", D, 8, REQ),      # the cycle of dishonour
         FieldSpec("amount", N, 20, REQ),
         FieldSpec("instrument_cheque_number", T, 30, REQ),
         FieldSpec("number_of_times_dishonoured", N, 10, REQ),
-        FieldSpec("cheque_issue_date", D, 8, COND),
-        FieldSpec("reason_for_dishonour", T, 2, REQ),    # catalogue 8.21
-        FieldSpec("filler", T, 18, WA),                  # leave blank
+        FieldSpec("cheque_issue_date", D, 8, COND),     # only if a single cheque dishonoured
+        FieldSpec("reason_for_dishonour", T, 2, REQ),   # catalogue 8.21
+        FieldSpec("filler", T, 18, WA),
     ),
 )
 

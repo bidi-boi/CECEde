@@ -7,6 +7,9 @@ only be followed by AS, an address block must reach RS, and RS must reach CR,
 so a borrower with no address, relationship or credit facility cannot parse
 as a legal sequence.
 
+Sequencing judges identifiers, not contents: whether a CD-bearing file
+decodes is the schema table's concern (segments.py), never this grammar's.
+
 Envelope violations reject the whole file, so everything here reports at
 RECORD severity; sequencing issues carry segment "FILE" (they belong to no
 single segment), the TS count check reports against TS itself.
